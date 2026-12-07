@@ -8,10 +8,13 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription,
 } from "@/components/ui/dialog";
 import {
-  Users, Zap, Map as MapIcon, Sparkles, Eye, UserPlus, Skull, Gem, Plus, X, ScrollText, Minus,
+  Users, Zap, Map as MapIcon, Sparkles, Eye, UserPlus, Skull, Gem, Plus, X, ScrollText, Minus, Shield,
 } from "lucide-react";
 import { useCampaignEntity, useCampaignIndex, useCampaignMutations, useParty } from "@/lib/campaign";
-import { useSessionList, useSessionMutations, parseSession, newId, type SessionData } from "@/lib/session";
+import {
+  useSessionList, useSessionMutations, parseSession, newId,
+  type SessionData, type Encounter, type EncounterCreature,
+} from "@/lib/session";
 import { useContentIndex, fuzzySearch } from "@/lib/content";
 import { cn } from "@/lib/utils";
 
@@ -200,11 +203,11 @@ function SessionEditor({ session }: { session: SessionData }) {
         />
       </StepPanel>
 
-      <StepPanel index={7} title="Relevant Monsters" icon={<Skull className="w-4 h-4" />} accent="ember"
-        blurb="Foes the fiction points toward — one click to the tracker.">
-        <MonsterPicker
-          monsters={session.monsters}
-          onChange={(monsters) => save({ monsters })}
+      <StepPanel index={7} title="Encounters" icon={<Skull className="w-4 h-4" />} accent="ember"
+        blurb="Named fights, ready to load — foes and allies, one click to the tracker.">
+        <EncounterList
+          encounters={session.encounters}
+          onChange={(encounters) => save({ encounters })}
         />
       </StepPanel>
 
@@ -356,41 +359,130 @@ function EntityNameList({ type, names, onChange }: {
   );
 }
 
-function MonsterPicker({ monsters, onChange }: {
-  monsters: { ref: string; name: string; count: number }[];
-  onChange: (m: { ref: string; name: string; count: number }[]) => void;
+function EncounterList({ encounters, onChange }: {
+  encounters: Encounter[];
+  onChange: (e: Encounter[]) => void;
+}) {
+  const [name, setName] = useState("");
+  const add = () => {
+    if (!name.trim()) return;
+    onChange([...encounters, { id: newId(), name: name.trim(), notes: "", creatures: [] }]);
+    setName("");
+  };
+  const update = (id: string, patch: Partial<Encounter>) =>
+    onChange(encounters.map((e) => (e.id === id ? { ...e, ...patch } : e)));
+  return (
+    <div className="space-y-3">
+      {encounters.map((enc) => (
+        <div key={enc.id} className="rounded-lg border border-border/50 bg-black/20 p-2.5">
+          <div className="flex items-center gap-2 mb-2">
+            <CommitTextInput
+              value={enc.name}
+              onCommit={(name) => name.trim() && update(enc.id, { name: name.trim() })}
+              className="h-8 text-sm font-display text-gold bg-black/30"
+            />
+            <button
+              onClick={() => window.confirm(`Delete encounter "${enc.name}"?`) && onChange(encounters.filter((e) => e.id !== enc.id))}
+              className="p-1 rounded hover:bg-secondary/60 text-muted-foreground hover:text-[var(--blood)]"
+              aria-label="Delete encounter"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <CreaturePicker creatures={enc.creatures} onChange={(creatures) => update(enc.id, { creatures })} />
+          <DraftTextarea
+            initial={enc.notes}
+            placeholder="Tactics, morale, page refs…"
+            onCommit={(notes) => update(enc.id, { notes })}
+            rows={2}
+          />
+        </div>
+      ))}
+      <div className="flex gap-2">
+        <Input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          placeholder="New encounter name…"
+          className="h-8 text-sm bg-black/30"
+        />
+        <Button size="sm" onClick={add} className="h-8 px-2"><Plus className="w-4 h-4" /></Button>
+      </div>
+    </div>
+  );
+}
+
+function CommitTextInput({ value, onCommit, ...props }: {
+  value: string;
+  onCommit: (v: string) => void;
+  placeholder?: string;
+  title?: string;
+  className?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => draft !== value && onCommit(draft);
+  return (
+    <Input
+      {...props}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    />
+  );
+}
+
+function CreaturePicker({ creatures, onChange }: {
+  creatures: EncounterCreature[];
+  onChange: (c: EncounterCreature[]) => void;
 }) {
   const [v, setV] = useState("");
   const index = useContentIndex();
   const pool = useMemo(() => index.filter((e) => e.kind === "monster"), [index]);
   const suggestions = v.trim() ? fuzzySearch(pool, v, 6) : [];
   const add = (ref: string, name: string) => {
-    const existing = monsters.find((m) => m.ref === ref);
-    onChange(
-      existing
-        ? monsters.map((m) => (m.ref === ref ? { ...m, count: m.count + 1 } : m))
-        : [...monsters, { ref, name, count: 1 }],
-    );
+    onChange([...creatures, { ref, name, count: 1 }]);
     setV("");
   };
-  const setCount = (ref: string, count: number) =>
-    onChange(count <= 0 ? monsters.filter((m) => m.ref !== ref) : monsters.map((m) => (m.ref === ref ? { ...m, count } : m)));
+  const patch = (i: number, p: Partial<EncounterCreature>) =>
+    onChange(
+      p.count !== undefined && p.count <= 0
+        ? creatures.filter((_, j) => j !== i)
+        : creatures.map((c, j) => (j === i ? { ...c, ...p } : c)),
+    );
   return (
     <>
-      <ul className="space-y-1 mb-3 max-h-56 overflow-y-auto pr-1">
-        {monsters.map((m) => (
-          <li key={m.ref} className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-black/25 border border-border/40">
-            <span className="text-sm flex-1 truncate">{m.name}</span>
-            <button onClick={() => setCount(m.ref, m.count - 1)} className="p-0.5 rounded hover:bg-secondary/60 text-muted-foreground"><Minus className="w-3.5 h-3.5" /></button>
-            <span className="text-sm font-display text-gold w-5 text-center tabular-nums">{m.count}</span>
-            <button onClick={() => setCount(m.ref, m.count + 1)} className="p-0.5 rounded hover:bg-secondary/60 text-muted-foreground"><Plus className="w-3.5 h-3.5" /></button>
-            <button onClick={() => setCount(m.ref, 0)} className="p-0.5 rounded hover:bg-secondary/60 text-muted-foreground hover:text-[var(--blood)]"><X className="w-3.5 h-3.5" /></button>
+      <ul className="space-y-1 mb-2">
+        {creatures.map((c, i) => (
+          <li key={i} className="flex items-center gap-2 px-2 py-1 rounded bg-black/25 border border-border/40">
+            <CommitTextInput
+              value={c.label ?? ""}
+              onCommit={(label) => patch(i, { label: label.trim() || undefined })}
+              placeholder={c.name}
+              title={`${c.name} stat block — type a name to label it`}
+              className="h-7 text-sm flex-1 min-w-0 bg-transparent border-transparent px-1"
+            />
+            <button
+              onClick={() => patch(i, { ally: !c.ally })}
+              title={c.ally ? "Ally — click to make a foe" : "Foe — click to make an ally"}
+              className={cn(
+                "text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border shrink-0",
+                c.ally ? "border-emerald-500/50 text-emerald-300" : "border-[var(--blood)]/40 text-[var(--blood)]",
+              )}
+            >
+              {c.ally ? <><Shield className="inline w-3 h-3 mr-0.5" />Ally</> : "Foe"}
+            </button>
+            <button onClick={() => patch(i, { count: c.count - 1 })} className="p-0.5 rounded hover:bg-secondary/60 text-muted-foreground"><Minus className="w-3.5 h-3.5" /></button>
+            <span className="text-sm font-display text-gold w-5 text-center tabular-nums">{c.count}</span>
+            <button onClick={() => patch(i, { count: c.count + 1 })} className="p-0.5 rounded hover:bg-secondary/60 text-muted-foreground"><Plus className="w-3.5 h-3.5" /></button>
+            <button onClick={() => patch(i, { count: 0 })} className="p-0.5 rounded hover:bg-secondary/60 text-muted-foreground hover:text-[var(--blood)]"><X className="w-3.5 h-3.5" /></button>
           </li>
         ))}
       </ul>
-      <Input value={v} onChange={(e) => setV(e.target.value)} placeholder="Search the bestiary…" className="h-8 text-sm bg-black/30" />
+      <Input value={v} onChange={(e) => setV(e.target.value)} placeholder="Add a creature from the bestiary…" className="h-8 text-sm bg-black/30 mb-2" />
       {suggestions.length > 0 && (
-        <ul className="mt-1 border border-primary/30 rounded-md overflow-hidden bg-black/40">
+        <ul className="-mt-1 mb-2 border border-primary/30 rounded-md overflow-hidden bg-black/40">
           {suggestions.map((s) => (
             <li key={s.id}>
               <button onClick={() => add(s.id, s.name)} className="w-full text-left px-3 py-1.5 text-sm hover:bg-secondary/60 flex justify-between gap-2">

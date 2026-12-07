@@ -52,6 +52,8 @@ export type ItemEntry = {
   rarity: string;
   body: string;
   contentSource: string;
+  book?: string;
+  page?: number;
 };
 
 export type RuleEntry = { id: string; name: string; tag: string; body: string; contentSource: string };
@@ -131,4 +133,19 @@ export function fuzzySearch<T extends { name: string }>(pool: T[], query: string
     .sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name))
     .slice(0, limit)
     .map(([, e]) => e);
+}
+
+export type Book = { id: string; name: string; pageOffset: number };
+
+export function useBooks(): Book[] {
+  const { data } = useQuery({
+    queryKey: ["books"],
+    queryFn: async () => {
+      const r = await fetch("/api/books");
+      if (!r.ok) throw new Error("failed to load books");
+      return (await r.json()).books as Book[];
+    },
+    staleTime: Infinity,
+  });
+  return data ?? [];
 }

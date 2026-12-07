@@ -4,6 +4,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { Character } from "./campaign";
+import type { Encounter } from "./session";
 
 export type EffectKind = "condition" | "spell" | "custom";
 export type DurationType = "indefinite" | "rounds" | "save-ends" | "next-attack" | "concentration";
@@ -33,6 +34,7 @@ export type Combatant = {
   concentrating: { spell: string; dc?: number | null } | null;
   concentrationSaveDc: number | null;
   visibleToPlayers: boolean;
+  ally: boolean;
   ref: string | null;
 };
 
@@ -61,6 +63,7 @@ export type PlayerRow = {
   concentrationSaveDc?: number | null;
   // visible monsters only:
   status?: CombatantStatus;
+  ally?: boolean;
 };
 
 export type PlayerCombatState = {
@@ -210,16 +213,13 @@ export function startCombatWithParty(party: Character[]): void {
   dmCombat.send("start_combat", { combatants: party.map(pcCombatant) });
 }
 
-/** Start combat from the armed session's prep: party + prepped monsters.
- * Monster stats come from the content store; the server rolls initiative
- * and auto-numbers duplicates. */
-export async function startPreppedCombat(
-  party: Character[],
-  monsters: { ref: string; name: string; count: number }[],
-): Promise<void> {
+/** Start a prepped encounter: party + its creatures (foes and allies).
+ * Stats come from the content store; the server rolls initiative and
+ * auto-numbers duplicates. */
+export async function startEncounter(party: Character[], encounter: Encounter): Promise<void> {
   const { fetchContentEntry } = await import("./content");
   const combatants: Record<string, unknown>[] = party.map(pcCombatant);
-  for (const m of monsters) {
+  for (const c of encounter.creatures) {
     try {
       const full = await fetchContentEntry<{
         name: string;
@@ -227,11 +227,12 @@ export async function startPreppedCombat(
         hp: number;
         initiativeBonus: number;
         id: string;
-      }>("monster", m.ref);
-      for (let i = 0; i < m.count; i++) {
+      }>("monster", c.ref);
+      for (let i = 0; i < c.count; i++) {
         combatants.push({
-          name: full.name,
+          name: c.label?.trim() || full.name,
           kind: "monster",
+          ally: Boolean(c.ally),
           ac: full.ac,
           hp: full.hp,
           maxHp: full.hp,
@@ -240,7 +241,7 @@ export async function startPreppedCombat(
         });
       }
     } catch {
-      // prepped monster no longer resolvable (homebrew removed etc.) — skip it
+      // creature no longer resolvable (homebrew removed etc.) — skip it
     }
   }
   dmCombat.send("start_combat", { combatants });

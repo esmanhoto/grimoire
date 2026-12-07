@@ -51,6 +51,7 @@ const fmt = (v: number) => (v >= 0 ? `+${v}` : `−${-v}`);
 type FormState = {
   name: string;
   player: string;
+  playerAliases: string;
   klass: string;
   race: string;
   level: number;
@@ -76,6 +77,7 @@ function fromEntity(e: CampaignEntity | null): FormState {
   return {
     name: e?.name ?? "",
     player: String(f.player ?? ""),
+    playerAliases: ((f.playerAliases as string[] | undefined) ?? []).join(", "),
     klass: String(f.class ?? ""),
     race: String(f.race ?? ""),
     level: Number(f.level ?? 1),
@@ -177,6 +179,7 @@ export function CharacterForm({
     }
     const fields = {
       player: form.player,
+      playerAliases: form.playerAliases.split(",").map((s) => s.trim()).filter(Boolean),
       class: form.klass,
       race: form.race,
       level: form.level,
@@ -230,6 +233,14 @@ export function CharacterForm({
             </Field>
             <Field label="Player">
               <Input value={form.player} onChange={(e) => set("player", e.target.value)} className="bg-black/30" />
+            </Field>
+            <Field label="Player name mishearings (comma-separated, for D&D Listener)">
+              <Input
+                value={form.playerAliases}
+                onChange={(e) => set("playerAliases", e.target.value)}
+                placeholder="e.g. Christian"
+                className="bg-black/30"
+              />
             </Field>
             <Field label="Class">
               <Input value={form.klass} onChange={(e) => set("klass", e.target.value)} className="bg-black/30" />

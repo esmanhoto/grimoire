@@ -27,6 +27,30 @@ def test_start_and_end_combat():
     assert not e.state.active and e.state.combatants == []
 
 
+def test_named_creatures_sharing_a_stat_block_keep_their_names():
+    e = CombatEngine()
+    bandit = {"kind": "monster", "ref": "m-bandit", "ac": 12, "hp": 11, "maxHp": 11}
+    e.apply("start_combat", {"combatants": [
+        {**bandit, "name": "Hosh"}, {**bandit, "name": "Mildred", "ally": True},
+        {**bandit, "name": "Bandit"}, {**bandit, "name": "Bandit"},
+    ]}, "dm")
+    names = sorted(c.name for c in e.state.combatants)
+    assert names == ["Bandit 1", "Bandit 2", "Hosh", "Mildred"]
+    assert next(c for c in e.state.combatants if c.name == "Mildred").ally
+
+
+def test_dm_can_rename_a_combatant_players_cannot():
+    e = started()
+    e.apply("add_monster", {"monster": GOBLIN}, "dm")
+    gob = cid(e, "Goblin")
+    e.apply("rename", {"id": gob, "name": "Snaggletooth"}, "dm")
+    assert cid(e, "Snaggletooth") == gob
+    with pytest.raises(CombatError):
+        e.apply("rename", {"id": gob, "name": "   "}, "dm")
+    with pytest.raises(CombatError):
+        e.apply("rename", {"id": gob, "name": "Mine"}, "player")
+
+
 def test_monster_autonumbering_and_initiative_roll():
     e = started()
     e.apply("add_monster", {"monster": GOBLIN}, "dm")

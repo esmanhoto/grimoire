@@ -47,7 +47,7 @@ const SKILLS: [string, keyof Character["abilities"]][] = [
   ["Survival", "wis"],
 ];
 
-const ABILITY_NAMES: Record<string, keyof Character["abilities"]> = {
+export const ABILITY_NAMES: Record<string, keyof Character["abilities"]> = {
   Strength: "str",
   Dexterity: "dex",
   Constitution: "con",

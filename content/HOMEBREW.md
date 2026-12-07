@@ -17,6 +17,11 @@ Files (all optional, each a JSON array):
 | `equipment.json` | Equipment |
 | `features.json` | Features (class/subclass/species/background/feat) |
 | `rules.json` | Rules |
+| `tables.json` | Random tables (the Tables tab) |
+| `magic-item-tables.json` | d100 magic item tables by `theme` × `rarity` (the Random Magic Item roller) |
+
+Magic items may carry an optional `book` (e.g. `"Dungeons of Drakkenheim"`); the item roller's
+setting mode only picks items whose `book` matches.
 
 Every entry needs a unique `id` with the right prefix (`spell-`, `monster-`,
 `item-`, `gear-`, `feature-`, `rule-`). If a homebrew id matches an SRD id,
@@ -105,3 +110,23 @@ shows the creature's art on its stat card.
 
 Keep transcriptions of published books local — that's the entire reason
 this folder is gitignored. Only share content you have the right to share.
+
+`tables.json` — rows must cover the die exactly once (`d100` uses 100 for "00");
+`die: "ref"` makes a lookup table with no roll button:
+
+```json
+[
+  {
+    "id": "road-weather",
+    "name": "Road Weather",
+    "die": "d6",
+    "group": "Session 1",
+    "source": "My notes",
+    "intro": "Roll each morning on the road.",
+    "rows": [
+      { "min": 1, "max": 4, "text": "Drizzle and wind." },
+      { "min": 5, "max": 6, "text": "Fog until noon.", "detail": "Optional longer text, shown when the row is opened." }
+    ]
+  }
+]
+```

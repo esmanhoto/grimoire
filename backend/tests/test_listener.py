@@ -54,6 +54,34 @@ def test_build_context(store: CampaignStore) -> None:
     assert ctx["vocabulary"] == ["Queen's Men"]
 
 
+def test_build_context_carries_aliases_and_settings(store: CampaignStore) -> None:
+    store.update("pc-kaelen", fields={"playerAliases": ["Christian"]})
+    store.update("npc-old-marta", fields={"aliases": "Marta, the scavenger"})
+    ctx = build_context(store.index(), {"name": "Drakkenheim", "dm": "Eduardo", "vocabulary": ["delerium"]})
+    assert ctx["campaign"] == "Drakkenheim"
+    assert ctx["dm"] == "Eduardo"
+    players = {p["name"]: p["aliases"] for p in ctx["players"]}
+    assert players == {"Chrystian": ["Christian"], "Henna": []}
+    assert ctx["npcs"][0]["aliases"] == ["Marta", "the scavenger"]
+    assert ctx["vocabulary"] == ["Queen's Men", "delerium"]
+
+
+def test_build_context_lists_armed_session_entities_first(store: CampaignStore) -> None:
+    store.create("npc", "Aaron", {}, "")
+    store.create("location", "Abbey", {}, "")
+    store.create("session", "Session 13", {"status": "armed", "npcs": ["Old Marta"], "locations": ["Ashen Ward"]}, "")
+    ctx = build_context(store.index())
+    assert [n["name"] for n in ctx["npcs"]] == ["Old Marta", "Aaron"]
+    assert [loc["name"] for loc in ctx["locations"]] == ["Ashen Ward", "Abbey"]
+
+
+def test_settings_file_is_optional(store: CampaignStore) -> None:
+    assert store.settings() == {}
+    (store.root / "campaign.yaml").write_text("name: Drakkenheim\ndm: Eduardo\n")
+    assert store.settings() == {"name": "Drakkenheim", "dm": "Eduardo"}
+    assert "campaign" not in build_context(store.index())
+
+
 def test_propose_matches_and_creates(store: CampaignStore) -> None:
     proposals = propose(DIGEST, store)
     by = {(p["action"], p["type"], p["name"]): p for p in proposals}

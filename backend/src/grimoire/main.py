@@ -100,12 +100,59 @@ async def content_index() -> dict:
     return {"entries": content.index, "counts": content.counts()}
 
 
+@app.get("/api/tables")
+async def random_tables() -> dict:
+    return {"tables": content.tables}
+
+
+@app.get("/api/magic-items/pool")
+async def magic_items_pool() -> dict:
+    from .content import magic_item_pool
+
+    return {"items": magic_item_pool(list(content.entries["item"].values()))}
+
+
+@app.get("/api/magic-items/tables")
+async def magic_item_tables() -> dict:
+    from .content import resolve_item_tables
+
+    return {"tables": resolve_item_tables(content.item_tables, list(content.entries["item"].values()))}
+
+
 @app.get("/api/content-files/{rel:path}")
 async def content_image(rel: str) -> FileResponse:
     path = content.image(rel)
     if path is None:
         raise HTTPException(status_code=404, detail=f"no image '{rel}'")
     return FileResponse(path)
+
+
+@app.get("/api/generators")
+async def list_generators() -> dict:
+    return {"generators": content.generators}
+
+
+@app.get("/api/spells/pool")
+async def spells_pool() -> dict:
+    return {
+        "spells": [
+            {"id": e["id"], "name": e["name"], "level": e["level"], "classes": e.get("classes", [])}
+            for e in content.entries["spell"].values()
+        ]
+    }
+
+
+@app.get("/api/books")
+async def list_books() -> dict:
+    return {"books": [{"id": b["id"], "name": b["name"], "pageOffset": b.get("pageOffset", 0)} for b in content.books]}
+
+
+@app.get("/api/books/{book_id}/file")
+async def book_file(book_id: str) -> FileResponse:
+    path = content.book_file(book_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail=f"no book '{book_id}'")
+    return FileResponse(path, media_type="application/pdf")
 
 
 @app.get("/api/content/{kind}/{entry_id}")
@@ -211,7 +258,7 @@ class DdbResync(BaseModel):
 def resync_dndbeyond(req: DdbResync) -> dict:
     """Re-fetch an imported PC from D&D Beyond and update its DDB-owned fields.
 
-    Local-only state survives: color, temp HP, notes body, and the entity's
+    Local-only state survives: color, player name, temp HP, notes body, and the entity's
     id/name (combat and wikilinks reference them). Current HP carries damage
     taken across the sync; a max-HP increase raises current HP by the same
     amount.
@@ -230,6 +277,7 @@ def resync_dndbeyond(req: DdbResync) -> dict:
         data = fetch_character(str(ddb_id))
         _name, fields, _body = map_character(data, fetch_official_source_ids())
         fields.pop("color", None)
+        fields.pop("player", None)
         old_max, old_hp = old.get("maxHp"), old.get("hp")
         if isinstance(old_max, int) and isinstance(old_hp, int):
             fields["hp"] = max(0, min(fields["maxHp"], old_hp + (fields["maxHp"] - old_max)))
@@ -264,7 +312,7 @@ def listener_session_digest(folder: str) -> dict:
 def export_context() -> dict:
     from .listener import build_context
 
-    return build_context(campaign.index())
+    return build_context(campaign.index(), campaign.settings())
 
 
 class DigestPreview(BaseModel):

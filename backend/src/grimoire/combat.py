@@ -61,6 +61,7 @@ class Combatant(CamelModel):
     concentrating: Optional[Concentration] = None
     concentration_save_dc: Optional[int] = None
     visible_to_players: bool = True
+    ally: bool = False
     ref: Optional[str] = None
 
 
@@ -114,6 +115,7 @@ DM_OPS = PLAYER_OPS | {
     "add_monster",
     "remove_combatant",
     "set_visibility",
+    "rename",
     "break_concentration",
     "resolve_save",
 }
@@ -157,6 +159,7 @@ class CombatEngine:
                 )
             else:
                 row["status"] = status_from_hp(c.hp, c.max_hp)
+                row["ally"] = c.ally
             rows.append(row)
         return {
             "active": self.state.active,
@@ -261,6 +264,13 @@ class CombatEngine:
             raise CombatError("PCs are always visible")
         c.visible_to_players = bool(payload.get("visible", True))
 
+    def _op_rename(self, payload: dict[str, Any], role: str) -> None:
+        c = self._get(payload, role)
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise CombatError("a name is required")
+        c.name = name
+
     def _op_set_initiative(self, payload: dict[str, Any], role: str) -> None:
         c = self._get(payload, role)
         c.initiative = int(payload.get("value", 0))
@@ -352,13 +362,12 @@ class CombatEngine:
         self._drop_linked_effects(c.id)
 
     def _renumber_all(self) -> None:
-        """Auto-number duplicate monsters that share a stat-block ref (Goblin 1, Goblin 2)."""
-        groups: dict[str, list[Combatant]] = {}
+        """Auto-number duplicate monsters that share a stat block and a name (Goblin 1, Goblin 2)."""
+        groups: dict[tuple[str, str], list[Combatant]] = {}
         for c in self.state.combatants:
             if c.kind == "monster" and c.ref:
-                groups.setdefault(c.ref, []).append(c)
-        for group in groups.values():
-            base = _base_name(group[0].name)
+                groups.setdefault((c.ref, _base_name(c.name)), []).append(c)
+        for (_, base), group in groups.items():
             if len(group) == 1:
                 group[0].name = base
             else:

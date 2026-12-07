@@ -1,9 +1,11 @@
 import { marked } from "marked";
+import { BookOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
 } from "@/components/ui/sheet";
 import {
+  useBooks,
   useContentEntry,
   type ContentKind,
   type FeatureEntry,
@@ -115,12 +117,23 @@ export function MonsterDetail({ monster }: { monster: MonsterEntry }) {
 }
 
 export function ItemDetail({ item }: { item: ItemEntry }) {
+  const book = useBooks().find((b) => b.name === item.book);
   return (
     <div className="space-y-3">
       <p className="text-sm italic text-muted-foreground">
         {item.itemType} · {item.rarity}
       </p>
       <SrdBody body={item.body} />
+      {book && item.page != null && (
+        <a
+          href={`/api/books/${book.id}/file#page=${item.page + book.pageOffset}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 text-sm text-gold hover:underline"
+        >
+          <BookOpen className="w-3.5 h-3.5" /> Open the book at p. {item.page}
+        </a>
+      )}
     </div>
   );
 }

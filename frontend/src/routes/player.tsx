@@ -94,6 +94,8 @@ function PlayerView() {
                             const Icon = classIcon(party.find((p) => p.id === r.ref)?.class);
                             return <Icon className="w-4 h-4 text-[var(--emerald-arcane)]" />;
                           })()
+                        ) : r.ally ? (
+                          <Shield className="w-4 h-4 text-[var(--emerald-arcane)]" aria-label="Ally" />
                         ) : (
                           <Skull className="w-4 h-4 text-[var(--blood)]" />
                         )}

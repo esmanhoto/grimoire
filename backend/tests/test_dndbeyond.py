@@ -134,7 +134,7 @@ def test_resync_endpoint_preserves_local_state(tmp_path, monkeypatch):
     pc = r.json()
     main.campaign.update(
         pc["id"],
-        fields={"color": "purple", "hp": 20, "tempHp": 5},
+        fields={"color": "purple", "hp": 20, "tempHp": 5, "player": "Henna"},
         body="My table notes.",
     )
 
@@ -144,6 +144,7 @@ def test_resync_endpoint_preserves_local_state(tmp_path, monkeypatch):
     assert synced["maxHp"] == 44  # DDB-owned fields refreshed
     assert synced["color"] == "purple"  # local-only fields survive
     assert synced["tempHp"] == 5
+    assert synced["player"] == "Henna"
     assert synced["hp"] == 20  # damage taken carries over (maxHp unchanged)
     assert r.json()["body"] == "My table notes."
 

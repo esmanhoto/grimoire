@@ -18,7 +18,7 @@ def test_seeded_session_is_armed(store: CampaignStore):
     assert active is not None
     assert active["name"].startswith("Session 13")
     assert len(active["fields"]["secrets"]) == 6
-    assert active["fields"]["monsters"][0]["ref"] == "monster-goblin-warrior"
+    assert active["fields"]["encounters"][0]["creatures"][0]["ref"] == "monster-goblin-warrior"
 
 
 def test_arming_demotes_previous(store: CampaignStore):

@@ -175,9 +175,16 @@ SAMPLE: list[tuple[str, str, dict[str, Any], str]] = [
         ],
         "npcs": ["Mara Ashfield", "Brother Isen", "Vex Corvo"],
         "locations": ["Havenmoor", "The Weeping Wood", "The Pale Court"],
-        "monsters": [
-            {"ref": "monster-goblin-warrior", "name": "Goblin Warrior", "count": 3},
-            {"ref": "monster-hobgoblin-warrior", "name": "Hobgoblin Warrior", "count": 1},
+        "encounters": [
+            {
+                "id": "enc-1",
+                "name": "Ambush at the Weeping Wood",
+                "notes": "The goblins strike from the treeline; the hobgoblin holds back.",
+                "creatures": [
+                    {"ref": "monster-goblin-warrior", "name": "Goblin Warrior", "count": 3},
+                    {"ref": "monster-hobgoblin-warrior", "name": "Hobgoblin Warrior", "count": 1},
+                ],
+            },
         ],
         "treasure": [
             "Sepulchral Cameo — 250 gp, silver-set",

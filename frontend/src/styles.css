@@ -180,6 +180,11 @@ html {
   border-radius: var(--radius-xl);
 }
 
+/* For very tall panels over the plain backdrop: a large backdrop-filter area flickers while scrolling. */
+@utility no-backdrop {
+  backdrop-filter: none !important;
+}
+
 @utility ornate-frame {
   position: relative;
   border: 1px solid oklch(0.78 0.13 82 / 0.35);
@@ -249,6 +254,12 @@ html {
   font-size: 0.75rem;
   margin: 1em 0 0.4em;
 }
+.srd-body img {
+  border-radius: var(--radius-lg);
+  border: 1px solid oklch(0.78 0.13 82 / 0.25);
+  margin: 0.75rem 0;
+}
+
 .srd-body table {
   width: 100%;
   margin: 0.6em 0;

@@ -17,7 +17,7 @@ import {
 } from "@/lib/effect-presets";
 import type { DurationType } from "@/lib/combat-store";
 import {
-  useDmCombat, dmCombat, startCombatWithParty, startPreppedCombat, sortCombatants, type Effect,
+  useDmCombat, dmCombat, startCombatWithParty, startEncounter, sortCombatants, type Effect,
 } from "@/lib/combat-store";
 import { useParty } from "@/lib/campaign";
 import { useActiveSession } from "@/lib/session";
@@ -31,16 +31,23 @@ export function CombatTracker({
   view = "dm",
   onViewChange,
   onEnded,
+  selectedId,
+  onSelect,
 }: {
   view?: "dm" | "players";
   onViewChange?: (v: "dm" | "players") => void;
   onEnded?: () => void;
+  selectedId?: string | null;
+  onSelect?: (id: string) => void;
 }) {
   const state = useDmCombat();
   const party = useParty();
   const session = useActiveSession();
+  const contentIndex = useContentIndex();
   const sorted = sortCombatants(state.combatants);
   const activeId = state.turnId ?? sorted[0]?.id ?? null;
+  const activeName = sorted.find((c) => c.id === activeId)?.name;
+  const statName = (ref: string | null) => contentIndex.find((e) => e.id === ref)?.name;
 
   const send = (op: string, payload: Record<string, unknown> = {}) => dmCombat.send(op, payload);
 
@@ -52,8 +59,7 @@ export function CombatTracker({
   };
 
   if (!state.active) {
-    const prepped = session?.monsters ?? [];
-    const preppedCount = prepped.reduce((n, m) => n + m.count, 0);
+    const encounters = (session?.encounters ?? []).filter((e) => e.creatures.length > 0);
     return (
       <Panel title="Combat" icon={<Swords className="w-4 h-4" />} accent="ember">
         <div className="flex flex-col items-center gap-3 py-8 text-center">
@@ -67,15 +73,17 @@ export function CombatTracker({
             >
               <Swords className="w-4 h-4" /> Roll Initiative
             </Button>
-            {preppedCount > 0 && (
+            {encounters.map((enc) => (
               <Button
-                onClick={() => void startPreppedCombat(party, prepped)}
+                key={enc.id}
+                onClick={() => void startEncounter(party, enc)}
                 variant="outline"
+                title={enc.notes || undefined}
                 className="gap-2 border-primary/40 text-gold hover:bg-primary/10"
               >
-                <Skull className="w-4 h-4" /> Load Prepped Encounter ({preppedCount})
+                <Skull className="w-4 h-4" /> {enc.name} ({enc.creatures.reduce((n, c) => n + c.count, 0)})
               </Button>
-            )}
+            ))}
           </div>
         </div>
       </Panel>
@@ -88,48 +96,70 @@ export function CombatTracker({
       icon={<Swords className="w-4 h-4" />}
       accent="ember"
       actions={
-        <div className="flex items-center gap-1.5">
-          <div className="inline-flex rounded-md overflow-hidden border border-border/60 text-[11px]">
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-md overflow-hidden border border-border/60 text-[11px]" title="Preview what players see">
             <button
               onClick={() => onViewChange?.("dm")}
-              className={cn("px-2.5 py-1", view === "dm" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
-            >DM</button>
+              className={cn("px-2.5 py-1", view === "dm" ? "bg-secondary text-gold" : "text-muted-foreground hover:text-foreground")}
+            >DM view</button>
             <button
               onClick={() => onViewChange?.("players")}
-              className={cn("px-2.5 py-1", view === "players" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
-            >Players</button>
+              className={cn("px-2.5 py-1", view === "players" ? "bg-secondary text-gold" : "text-muted-foreground hover:text-foreground")}
+            >Player view</button>
           </div>
-          <Button size="sm" variant="ghost" onClick={() => send("prev_turn")} className="h-7 w-7 p-0"><ChevronLeft className="w-4 h-4" /></Button>
-          <Button size="sm" onClick={() => send("next_turn")} className="h-7 bg-arcane text-primary-foreground gap-1">Next <ChevronRight className="w-3.5 h-3.5" /></Button>
           <AddMonsterPopover onAdd={addMonster} />
           <Button
             size="sm"
-            variant="outline"
-            onClick={() => { send("end_combat"); onEnded?.(); }}
-            className="h-7 border-[var(--blood)]/50 text-[var(--blood)] hover:bg-[var(--blood)]/10"
+            variant="ghost"
+            onClick={() => window.confirm("End combat? The tracker is cleared.") && (send("end_combat"), onEnded?.())}
+            className="h-7 text-[var(--blood)] hover:bg-[var(--blood)]/10 hover:text-[var(--blood)]"
           >
-            End
+            End combat
           </Button>
         </div>
       }
       bodyClassName="p-2"
     >
+      <div className="flex items-center justify-between gap-3 px-2 pb-2 mb-2 border-b border-border/50">
+        <div className="text-sm min-w-0 truncate">
+          <span className="text-[10px] uppercase tracking-[0.25em] text-gold-soft mr-2">Turn</span>
+          <span className="font-display text-gold">{activeName ?? "—"}</span>
+        </div>
+        <div className="inline-flex rounded-md overflow-hidden border border-primary/40 shrink-0">
+          <button
+            onClick={() => send("prev_turn")}
+            className="h-8 px-3 text-sm flex items-center gap-1 text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+          >
+            <ChevronLeft className="w-4 h-4" /> Prev
+          </button>
+          <button
+            onClick={() => send("next_turn")}
+            className="h-8 px-3 text-sm flex items-center gap-1 border-l border-primary/40 text-gold hover:bg-secondary/50"
+          >
+            Next <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
       <ul className="space-y-1.5 max-h-[520px] overflow-y-auto pr-1">
         {sorted.map((c) => {
           const active = c.id === activeId;
           const hidden = view === "players" && !c.visibleToPlayers;
           if (hidden) return null;
+          const selected = c.id === selectedId;
           return (
             <li
               key={c.id}
+              onClick={() => onSelect?.(c.id)}
               className={cn(
-                "grid grid-cols-[auto_1fr_auto] gap-3 items-center rounded-lg px-3 py-2 border transition-all",
-                active
-                  ? "bg-arcane/20 border-primary/60 shadow-arcane"
-                  : "bg-black/30 border-border/50 hover:border-primary/30",
+                "relative grid grid-cols-[auto_1fr_auto] gap-3 items-center rounded-lg px-3 py-2 border transition-all cursor-pointer overflow-hidden",
+                active ? "bg-[var(--purple-arcane)]/25" : "bg-black/30",
+                selected
+                  ? "border-[var(--gold)] ring-1 ring-[var(--gold)]/50"
+                  : active ? "border-[var(--purple-arcane)]/50" : "border-border/50 hover:border-primary/30",
                 c.hp <= 0 && "opacity-50 grayscale",
               )}
             >
+              {active && <span className="absolute left-0 inset-y-0 w-1 bg-[var(--purple-arcane)]" aria-label="Current turn" />}
               {/* Initiative editor */}
               <CommitNumberInput
                 value={c.initiative}
@@ -145,10 +175,25 @@ export function CombatTracker({
                       const Icon = classIcon(party.find((p) => p.id === c.ref)?.class);
                       return <Icon className="w-3.5 h-3.5 text-[var(--emerald-arcane)] shrink-0" />;
                     })()
+                  ) : c.ally ? (
+                    <Shield className="w-3.5 h-3.5 text-[var(--emerald-arcane)] shrink-0" aria-label="Ally" />
                   ) : (
                     <Skull className="w-3.5 h-3.5 text-[var(--blood)] shrink-0" />
                   )}
-                  <span className={cn("font-medium truncate", active && "text-gold")}>{c.name}</span>
+                  {view === "dm" && c.kind === "monster" ? (
+                    <>
+                      <EditableName
+                        name={c.name}
+                        onRename={(name) => send("rename", { id: c.id, name })}
+                        className={cn("font-medium truncate", active && "text-gold")}
+                      />
+                      {statName(c.ref) && statName(c.ref) !== c.name.replace(/\s+\d+$/, "") && (
+                        <span className="text-xs text-muted-foreground">({statName(c.ref)})</span>
+                      )}
+                    </>
+                  ) : (
+                    <span className={cn("font-medium truncate", active && "text-gold")}>{c.name}</span>
+                  )}
 
                   {c.concentrating && (
                     <Badge variant="outline" className="border-[var(--purple-arcane)]/60 text-[var(--purple-arcane)] gap-1 text-[10px] h-5">
@@ -521,5 +566,39 @@ function AddMonsterPopover({ onAdd }: { onAdd: (monsterId: string) => void }) {
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+function EditableName({ name, onRename, className }: {
+  name: string;
+  onRename: (name: string) => void;
+  className?: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft === null) {
+    return (
+      <button onClick={() => setDraft(name)} title="Click to rename" className={cn("text-left hover:underline decoration-dotted underline-offset-4", className)}>
+        {name}
+      </button>
+    );
+  }
+  const commit = () => {
+    if (draft.trim() && draft.trim() !== name) onRename(draft.trim());
+    setDraft(null);
+  };
+  return (
+    <Input
+      autoFocus
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit();
+        if (e.key === "Escape") setDraft(null);
+      }}
+      onFocus={(e) => e.currentTarget.select()}
+      className="h-7 w-44 text-sm bg-black/40"
+      aria-label="Combatant name"
+    />
   );
 }
