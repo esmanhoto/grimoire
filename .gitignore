@@ -26,3 +26,5 @@ content/.srd-cache/
 
 # Campaign folder backups (created before bulk operations)
 campaign.backup*/
+
+scripts/convert_5etools_spells.py

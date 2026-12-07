@@ -20,6 +20,8 @@ export type SpellEntry = {
   duration: string;
   concentration: boolean;
   body: string;
+  book?: string;
+  page?: number;
   contentSource: string;
 };
 
