@@ -65,6 +65,7 @@ export function SpellDetail({ spell }: { spell: SpellEntry }) {
         />
       </div>
       <SrdBody body={spell.body} />
+      <BookLink book={spell.book} page={spell.page} />
     </div>
   );
 }
@@ -116,24 +117,29 @@ export function MonsterDetail({ monster }: { monster: MonsterEntry }) {
   );
 }
 
+function BookLink({ book: name, page }: { book?: string; page?: number }) {
+  const book = useBooks().find((b) => b.name === name);
+  if (!book || page == null) return null;
+  return (
+    <a
+      href={`/api/books/${book.id}/file#page=${page + book.pageOffset}`}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1.5 text-sm text-gold hover:underline"
+    >
+      <BookOpen className="w-3.5 h-3.5" /> Open the book at p. {page}
+    </a>
+  );
+}
+
 export function ItemDetail({ item }: { item: ItemEntry }) {
-  const book = useBooks().find((b) => b.name === item.book);
   return (
     <div className="space-y-3">
       <p className="text-sm italic text-muted-foreground">
         {item.itemType} · {item.rarity}
       </p>
       <SrdBody body={item.body} />
-      {book && item.page != null && (
-        <a
-          href={`/api/books/${book.id}/file#page=${item.page + book.pageOffset}`}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 text-sm text-gold hover:underline"
-        >
-          <BookOpen className="w-3.5 h-3.5" /> Open the book at p. {item.page}
-        </a>
-      )}
+      <BookLink book={item.book} page={item.page} />
     </div>
   );
 }
