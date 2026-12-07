@@ -7,7 +7,14 @@ import { useCampaignIndex, type CampaignEntity } from "./campaign";
 
 export type SceneItem = { id: string; text: string; done?: boolean };
 export type SecretItem = { id: string; text: string; revealed?: boolean };
-export type PreppedMonster = { ref: string; name: string; count: number };
+export type EncounterCreature = {
+  ref: string;
+  name: string;
+  count: number;
+  label?: string;
+  ally?: boolean;
+};
+export type Encounter = { id: string; name: string; notes: string; creatures: EncounterCreature[] };
 export type SessionNote = { time: string; text: string };
 
 export type SessionData = {
@@ -22,7 +29,7 @@ export type SessionData = {
   secrets: SecretItem[];
   npcs: string[];
   locations: string[];
-  monsters: PreppedMonster[];
+  encounters: Encounter[];
   treasure: string[];
   notes: SessionNote[];
   body: string;
@@ -47,7 +54,7 @@ export function parseSession(e: {
     secrets: (f.secrets as SecretItem[]) ?? [],
     npcs: (f.npcs as string[]) ?? [],
     locations: (f.locations as string[]) ?? [],
-    monsters: (f.monsters as PreppedMonster[]) ?? [],
+    encounters: (f.encounters as Encounter[]) ?? [],
     treasure: (f.treasure as string[]) ?? [],
     notes: (f.notes as SessionNote[]) ?? [],
     body: e.body ?? "",

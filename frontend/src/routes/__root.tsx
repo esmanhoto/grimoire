@@ -7,7 +7,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { QRCodeSVG } from "qrcode.react";
-import { LayoutDashboard, ScrollText, Mic2, BookOpen, Smartphone } from "lucide-react";
+import { LayoutDashboard, ScrollText, Mic2, BookOpen, Smartphone, Dices } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -103,7 +103,7 @@ function RootComponent() {
 }
 
 type NavItem = {
-  to: "/" | "/prep" | "/post-session" | "/campaign";
+  to: "/" | "/prep" | "/tables" | "/post-session" | "/campaign";
   label: string;
   icon: typeof LayoutDashboard;
   exact?: boolean;
@@ -111,6 +111,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { to: "/prep", label: "Session Prep", icon: ScrollText },
+  { to: "/tables", label: "Tables", icon: Dices },
   { to: "/post-session", label: "Post-Session", icon: Mic2 },
   { to: "/campaign", label: "Campaign", icon: BookOpen },
 ];

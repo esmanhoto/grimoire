@@ -32,6 +32,7 @@ TYPE_DIRS = {
 }
 
 IMAGES_DIR = "images"
+SETTINGS_FILE = "campaign.yaml"
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 WIKILINK = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")
@@ -156,6 +157,12 @@ class CampaignStore:
         if not path.is_relative_to(images) or path.suffix.lower() not in IMAGE_SUFFIXES or not path.is_file():
             return None
         return path
+
+    def settings(self) -> dict[str, Any]:
+        path = self.root / SETTINGS_FILE
+        if not path.is_file():
+            return {}
+        return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
     def party(self) -> list[dict[str, Any]]:
         return [e for e in self._all() if e["type"] == "pc"]

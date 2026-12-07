@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import { Panel } from "./Panel";
 import { ContentSheet } from "./ContentDetail";
 import { Input } from "@/components/ui/input";
@@ -9,7 +8,7 @@ import { useContentIndex, fuzzySearch, type ContentKind } from "@/lib/content";
 import { cn } from "@/lib/utils";
 
 // One searchable pool: SRD content (opens a detail sheet) + campaign wiki
-// entities (navigate to the campaign page).
+// entities (opened in place by the caller).
 type PoolKind = ContentKind | EntityType;
 type PoolEntry = { id: string; name: string; kind: PoolKind; meta: string };
 
@@ -36,13 +35,12 @@ const KIND_LABEL: Record<string, string> = Object.fromEntries(
 const isSrdKind = (k: PoolKind): k is ContentKind =>
   k === "spell" || k === "monster" || k === "item" || k === "rule" || k === "feature" || k === "gear";
 
-export function SearchPanel() {
+export function SearchPanel({ onOpenEntity }: { onOpenEntity: (id: string) => void }) {
   const [q, setQ] = useState("");
   const [activeKinds, setActiveKinds] = useState<Set<PoolKind>>(new Set());
   const [open, setOpen] = useState<{ kind: ContentKind; id: string; name: string } | null>(null);
   const srdIndex = useContentIndex();
   const campaignIndex = useCampaignIndex();
-  const navigate = useNavigate();
 
   const pool: PoolEntry[] = useMemo(
     () => [
@@ -75,7 +73,7 @@ export function SearchPanel() {
 
   const pick = (r: PoolEntry) => {
     if (isSrdKind(r.kind)) setOpen({ kind: r.kind, id: r.id, name: r.name });
-    else navigate({ to: "/campaign", search: { open: r.id } });
+    else onOpenEntity(r.id);
   };
 
   return (

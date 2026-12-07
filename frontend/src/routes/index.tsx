@@ -7,13 +7,17 @@ import { CombatTracker } from "@/components/grimoire/CombatTracker";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Compass, Swords, Landmark, Users, ScrollText, StickyNote, MapPin, Eye, Skull, Sparkles, Shield, Heart } from "lucide-react";
-import { npcs } from "@/lib/mock-data";
 import { useDmCombat, startCombatWithParty, sortCombatants } from "@/lib/combat-store";
-import { useCampaignIndex, useCampaignMutations, useParty } from "@/lib/campaign";
+import {
+  useCampaignIndex, useCampaignMutations, useParty, portraitUrl, entitySubline, type CampaignEntity,
+} from "@/lib/campaign";
+import { EntitySheet } from "@/components/grimoire/EntitySheet";
+import { CharacterForm } from "@/components/grimoire/CharacterForm";
 import { useActiveSession, useSessionMutations } from "@/lib/session";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useContentEntry, type MonsterEntry } from "@/lib/content";
+import { Link } from "@tanstack/react-router";
+import { useContentEntry, useContentIndex, type MonsterEntry } from "@/lib/content";
 import { MonsterDetail } from "@/components/grimoire/ContentDetail";
+import { PcStatBlock } from "@/components/grimoire/PcStatBlock";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -28,6 +32,9 @@ function Dashboard() {
   const combat = useDmCombat();
   const party = useParty();
   const session = useActiveSession();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [pcForm, setPcForm] = useState<CampaignEntity | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   return (
     <div className="max-w-[1600px] mx-auto px-4 md:px-8 py-6 space-y-6">
@@ -52,16 +59,16 @@ function Dashboard() {
         }
       />
 
-      <SearchPanel />
+      <SearchPanel onOpenEntity={setOpenId} />
 
       <PartyPanel />
 
       {mode === "exploration" ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <ActiveSessionPanel />
+          <ActiveSessionPanel onOpen={setOpenId} />
           <SecretsPanel />
           <QuickNotesPanel />
-          <PlotlinePanel />
+          <PlotlinePanel onOpen={setOpenId} />
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-[1fr_1fr] gap-6">
@@ -70,15 +77,25 @@ function Dashboard() {
               view={playerView}
               onViewChange={setPlayerView}
               onEnded={() => setMode("exploration")}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
             />
             <QuickNotesPanel />
           </div>
           <div className="space-y-6">
-            <MonsterSheetPanel />
-            <NPCSheetPanel />
+            <StatBlockPanel selectedId={selectedId} onSelect={setSelectedId} onOpenEntity={setOpenId} />
+            <SessionNpcsPanel onOpen={setOpenId} />
           </div>
         </div>
       )}
+
+      <EntitySheet
+        id={pcForm ? null : openId}
+        onClose={() => setOpenId(null)}
+        onNavigate={setOpenId}
+        onEditPc={setPcForm}
+      />
+      <CharacterForm entity={pcForm} open={!!pcForm} onClose={() => setPcForm(null)} />
     </div>
   );
 }
@@ -131,11 +148,10 @@ function MiniStat({ label, value, highlight }: { label: string; value: React.Rea
   );
 }
 
-function ActiveSessionPanel() {
+function ActiveSessionPanel({ onOpen }: { onOpen: (id: string) => void }) {
   const session = useActiveSession();
   const index = useCampaignIndex();
   const { update } = useCampaignMutations();
-  const navigate = useNavigate();
 
   if (!session) {
     return (
@@ -151,7 +167,7 @@ function ActiveSessionPanel() {
 
   const openEntity = (name: string, type: "npc" | "location") => {
     const match = index.find((e) => e.type === type && e.name.toLowerCase() === name.toLowerCase());
-    if (match) navigate({ to: "/campaign", search: { open: match.id } });
+    if (match) onOpen(match.id);
   };
   const toggleScene = (id: string) =>
     update.mutate({
@@ -315,10 +331,9 @@ function QuickNotesPanel() {
 
 /** Derived plotline: the latest session recaps (past), the armed session
  * (now), and its "looming" prep field (what's coming). No hand-tending. */
-function PlotlinePanel() {
+function PlotlinePanel({ onOpen }: { onOpen: (id: string) => void }) {
   const entities = useCampaignIndex();
   const session = useActiveSession();
-  const navigate = useNavigate();
 
   const recaps = entities
     .filter((e) => e.type === "recap")
@@ -359,7 +374,7 @@ function PlotlinePanel() {
               <div className="text-[10px] uppercase tracking-widest text-gold-soft">{b.label}</div>
               {b.id ? (
                 <button
-                  onClick={() => navigate({ to: "/campaign", search: { open: b.id } })}
+                  onClick={() => onOpen(b.id!)}
                   className="text-sm text-left hover:text-gold"
                 >
                   {b.text}
@@ -378,56 +393,87 @@ function PlotlinePanel() {
 /** Stat blocks for every monster in the tracker, as tabs. The tab follows
  * the initiative order — when a monster's turn comes up its sheet shows —
  * but the DM can flip to any other tab at will. */
-function MonsterSheetPanel() {
+function StatBlockPanel({ selectedId, onSelect, onOpenEntity }: {
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onOpenEntity: (id: string) => void;
+}) {
   const state = useDmCombat();
-  const [picked, setPicked] = useState<string | null>(null);
+  const party = useParty();
+  const contentIndex = useContentIndex();
   const sorted = sortCombatants(state.combatants);
   const activeId = state.turnId ?? sorted[0]?.id ?? null;
+  const hasStats = (c: { kind: string; ref: string | null }) =>
+    c.kind === "monster" ? !!c.ref?.startsWith("monster-") : party.some((p) => p.id === c.ref);
 
-  // unique resolvable stat-block refs, in initiative order
-  const tabs: { ref: string; label: string }[] = [];
+  // PCs get their own tab; monsters one per stat block, so Hosh, Mildred… share "Bandit"
+  const tabs: { key: string; label: string; pc: boolean }[] = [];
   for (const c of sorted) {
-    if (c.kind === "monster" && c.ref?.startsWith("monster-") && !tabs.some((t) => t.ref === c.ref)) {
-      tabs.push({ ref: c.ref, label: c.name.replace(/\s+\d+$/, "") });
-    }
+    if (!hasStats(c)) continue;
+    const key = c.kind === "pc" ? c.id : c.ref!;
+    if (tabs.some((t) => t.key === key)) continue;
+    tabs.push({
+      key,
+      pc: c.kind === "pc",
+      label: c.kind === "pc" ? c.name.split(" ")[0] : contentIndex.find((e) => e.id === c.ref)?.name ?? c.name,
+    });
   }
+  tabs.sort((a, b) => Number(a.pc) - Number(b.pc));
 
-  // follow the turn: when a monster becomes active, its tab takes over
-  const active = sorted.find((c) => c.id === activeId);
-  const activeRef = active?.kind === "monster" && active.ref?.startsWith("monster-") ? active.ref : null;
+  // a new turn selects whoever's turn it is; clicks in between pick anyone
   useEffect(() => {
-    if (activeRef) setPicked(activeRef);
-  }, [activeRef]);
+    const active = sorted.find((c) => c.id === activeId);
+    if (active && hasStats(active)) onSelect(active.id);
+  }, [activeId]);
 
-  const current = picked && tabs.some((t) => t.ref === picked) ? picked : tabs[0]?.ref ?? null;
-  const monster = useContentEntry<MonsterEntry>("monster", current);
+  const fallback = sorted.find((c) => c.kind === "monster" && hasStats(c));
+  const selected = sorted.find((c) => c.id === selectedId && hasStats(c)) ?? fallback;
+  const currentKey = selected ? (selected.kind === "pc" ? selected.id : selected.ref) : null;
+  const pc = selected?.kind === "pc" ? party.find((p) => p.id === selected.ref) : undefined;
+  const sameType = selected?.kind === "monster" ? sorted.filter((c) => c.ref === selected.ref).map((c) => c.name) : [];
+  const monster = useContentEntry<MonsterEntry>("monster", selected?.kind === "monster" ? selected.ref : null);
 
   return (
-    <Panel title="Monster · Stat Block" icon={<Skull className="w-4 h-4" />} accent="ember">
+    <Panel title="Stat Block" icon={<Skull className="w-4 h-4" />} accent="ember">
       {tabs.length === 0 ? (
         <p className="text-sm text-muted-foreground italic py-6 text-center">
-          Add monsters to the tracker and their stat blocks appear here.
+          Click a creature in the tracker to see its stats here.
         </p>
       ) : (
         <>
           <div className="flex flex-wrap gap-1 mb-3">
-            {tabs.map((t) => (
+            {tabs.map((t, i) => (
               <button
-                key={t.ref}
-                onClick={() => setPicked(t.ref)}
+                key={t.key}
+                onClick={() => {
+                  const first = sorted.find((c) => (t.pc ? c.id === t.key : c.ref === t.key));
+                  if (first) onSelect(first.id);
+                }}
                 className={cn(
                   "text-xs px-2.5 py-1 rounded-full border transition",
-                  t.ref === current
+                  t.pc && !tabs[i - 1]?.pc && i > 0 && "ml-2",
+                  t.key === currentKey
                     ? "bg-primary/20 border-[var(--gold)]/60 text-gold"
                     : "bg-black/20 border-border/50 text-muted-foreground hover:text-foreground hover:border-primary/40",
-                  activeRef === t.ref && "ring-1 ring-[var(--gold)]/50",
+                  t.pc && t.key !== currentKey && "border-[var(--emerald-arcane)]/40",
                 )}
               >
                 {t.label}
               </button>
             ))}
           </div>
-          {monster ? (
+          {sameType.length > 0 && (
+            <p className="text-xs text-muted-foreground mb-2">
+              {sameType.map((n, i) => (
+                <span key={n + i} className={cn(n === selected?.name && "text-gold")}>
+                  {i > 0 && " · "}{n}
+                </span>
+              ))}
+            </p>
+          )}
+          {pc && selected ? (
+            <PcStatBlock pc={pc} combatant={selected} onOpenSheet={() => onOpenEntity(pc.id)} />
+          ) : monster ? (
             <div className="space-y-3">
               <div className="font-display text-xl text-gold">{monster.name}</div>
               <MonsterDetail monster={monster} />
@@ -441,24 +487,43 @@ function MonsterSheetPanel() {
   );
 }
 
-function NPCSheetPanel() {
-  const n = npcs[0];
+function SessionNpcsPanel({ onOpen }: { onOpen: (id: string) => void }) {
+  const session = useActiveSession();
+  const index = useCampaignIndex();
+  const npcs = (session?.npcs ?? [])
+    .map((name) => index.find((e) => e.type === "npc" && e.name.toLowerCase() === name.toLowerCase()))
+    .filter((e): e is NonNullable<typeof e> => !!e);
   return (
-    <Panel title="NPC · Reference" icon={<Users className="w-4 h-4" />}>
-      <div className="flex items-start gap-4">
-        <div className="w-16 h-16 rounded-lg bg-arcane grid place-items-center shrink-0 shadow-arcane">
-          <Users className="w-7 h-7 text-primary-foreground" />
-        </div>
-        <div className="min-w-0">
-          <div className="font-display text-lg text-gold">{n.name}</div>
-          <div className="text-xs text-muted-foreground">{n.role} · {n.location}</div>
-          <p className="text-sm mt-2">{n.blurb}</p>
-          <div className="mt-3 flex gap-1.5 flex-wrap">
-            <Badge variant="outline" className="border-primary/40 text-gold gap-1"><Shield className="w-3 h-3" />Neutral</Badge>
-            <Badge variant="outline" className="border-[var(--emerald-arcane)]/50 text-[var(--emerald-arcane)] gap-1"><Heart className="w-3 h-3" />Ally-leaning</Badge>
-          </div>
-        </div>
-      </div>
+    <Panel title="Session NPCs" icon={<Users className="w-4 h-4" />}>
+      {npcs.length === 0 ? (
+        <p className="text-sm text-muted-foreground italic py-4 text-center">
+          NPCs added to the armed session's prep appear here.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {npcs.map((n) => (
+            <li key={n.id}>
+              <button
+                onClick={() => onOpen(n.id)}
+                className="w-full text-left flex items-start gap-3 p-2 rounded-lg bg-black/20 hover:bg-black/40 border border-transparent hover:border-primary/30"
+              >
+                {portraitUrl(n.fields) ? (
+                  <img src={portraitUrl(n.fields)!} alt="" className="w-12 h-12 rounded-md object-cover shrink-0" />
+                ) : (
+                  <div className="w-12 h-12 rounded-md bg-arcane grid place-items-center shrink-0">
+                    <Users className="w-5 h-5 text-primary-foreground" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="font-display text-gold">{n.name}</div>
+                  <div className="text-[11px] uppercase tracking-widest text-muted-foreground">{entitySubline(n)}</div>
+                  {n.excerpt && <p className="text-sm mt-1 line-clamp-2">{n.excerpt}</p>}
+                </div>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Panel>
   );
 }

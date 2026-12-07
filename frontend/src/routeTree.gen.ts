@@ -9,12 +9,18 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TablesRouteImport } from './routes/tables'
 import { Route as PrepRouteImport } from './routes/prep'
 import { Route as PostSessionRouteImport } from './routes/post-session'
 import { Route as PlayerRouteImport } from './routes/player'
 import { Route as CampaignRouteImport } from './routes/campaign'
 import { Route as IndexRouteImport } from './routes/index'
 
+const TablesRoute = TablesRouteImport.update({
+  id: '/tables',
+  path: '/tables',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrepRoute = PrepRouteImport.update({
   id: '/prep',
   path: '/prep',
@@ -47,6 +53,7 @@ export interface FileRoutesByFullPath {
   '/player': typeof PlayerRoute
   '/post-session': typeof PostSessionRoute
   '/prep': typeof PrepRoute
+  '/tables': typeof TablesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +61,7 @@ export interface FileRoutesByTo {
   '/player': typeof PlayerRoute
   '/post-session': typeof PostSessionRoute
   '/prep': typeof PrepRoute
+  '/tables': typeof TablesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,13 +70,22 @@ export interface FileRoutesById {
   '/player': typeof PlayerRoute
   '/post-session': typeof PostSessionRoute
   '/prep': typeof PrepRoute
+  '/tables': typeof TablesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/campaign' | '/player' | '/post-session' | '/prep'
+  fullPaths:
+    '/' | '/campaign' | '/player' | '/post-session' | '/prep' | '/tables'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/campaign' | '/player' | '/post-session' | '/prep'
-  id: '__root__' | '/' | '/campaign' | '/player' | '/post-session' | '/prep'
+  to: '/' | '/campaign' | '/player' | '/post-session' | '/prep' | '/tables'
+  id:
+    | '__root__'
+    | '/'
+    | '/campaign'
+    | '/player'
+    | '/post-session'
+    | '/prep'
+    | '/tables'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -77,10 +94,18 @@ export interface RootRouteChildren {
   PlayerRoute: typeof PlayerRoute
   PostSessionRoute: typeof PostSessionRoute
   PrepRoute: typeof PrepRoute
+  TablesRoute: typeof TablesRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/tables': {
+      id: '/tables'
+      path: '/tables'
+      fullPath: '/tables'
+      preLoaderRoute: typeof TablesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/prep': {
       id: '/prep'
       path: '/prep'
@@ -125,6 +150,7 @@ const rootRouteChildren: RootRouteChildren = {
   PlayerRoute: PlayerRoute,
   PostSessionRoute: PostSessionRoute,
   PrepRoute: PrepRoute,
+  TablesRoute: TablesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

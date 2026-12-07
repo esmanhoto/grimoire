@@ -57,12 +57,17 @@ def load_listener_digest(root: Path, folder: str) -> dict[str, Any] | None:
 CLOSED_QUEST_STATUSES = {"completed", "done", "resolved", "failed", "abandoned"}
 
 
-def build_context(entities: list[dict[str, Any]]) -> dict[str, Any]:
+def build_context(entities: list[dict[str, Any]], settings: dict[str, Any] | None = None) -> dict[str, Any]:
+    settings = settings or {}
     pcs = [e for e in entities if e["type"] == "pc"]
-    players: dict[str, list[str]] = {}
+    players: dict[str, dict[str, Any]] = {}
     for pc in pcs:
-        player = str(pc["fields"].get("player") or "").strip() or pc["name"]
-        players.setdefault(player, []).append(pc["name"])
+        name = str(pc["fields"].get("player") or "").strip() or pc["name"]
+        player = players.setdefault(name, {"name": name, "characters": [], "aliases": []})
+        player["characters"].append(pc["name"])
+        for alias in _aliases(pc["fields"].get("playerAliases")):
+            if alias not in player["aliases"]:
+                player["aliases"].append(alias)
 
     item_names: list[str] = []
     for pc in pcs:
@@ -73,16 +78,43 @@ def build_context(entities: list[dict[str, Any]]) -> dict[str, Any]:
     seen: set[str] = set()
     unique_items = [i for i in item_names if not (i.lower() in seen or seen.add(i.lower()))]
 
-    return {
+    context: dict[str, Any] = {
         "version": 1,
         "exportedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "players": [{"name": p, "characters": cs} for p, cs in players.items()],
+    }
+    if settings.get("name"):
+        context["campaign"] = str(settings["name"])
+    if settings.get("dm"):
+        context["dm"] = str(settings["dm"])
+    armed = next(
+        (e for e in entities if e["type"] == "session" and e["fields"].get("status") == "armed"), None
+    )
+    focus = {
+        str(n).lower()
+        for key in ("npcs", "locations")
+        for n in ((armed or {}).get("fields", {}).get(key) or [])
+    }
+    # the listener boosts a capped number of terms in list order
+    by_focus = sorted(entities, key=lambda e: e["name"].lower() not in focus)
+    vocabulary = [e["name"] for e in entities if e["type"] == "faction"]
+    vocabulary += [str(v) for v in settings.get("vocabulary") or [] if str(v) not in vocabulary]
+    return {
+        **context,
+        "players": list(players.values()),
         "npcs": [
-            {"name": e["name"], "aliases": [], "description": str(e["fields"].get("role") or "")}
-            for e in entities
+            {
+                "name": e["name"],
+                "aliases": _aliases(e["fields"].get("aliases")),
+                "description": str(e["fields"].get("role") or ""),
+            }
+            for e in by_focus
             if e["type"] == "npc"
         ],
-        "locations": [{"name": e["name"], "aliases": []} for e in entities if e["type"] == "location"],
+        "locations": [
+            {"name": e["name"], "aliases": _aliases(e["fields"].get("aliases"))}
+            for e in by_focus
+            if e["type"] == "location"
+        ],
         "items": [{"name": i, "aliases": []} for i in unique_items],
         "openThreads": [
             {"title": e["name"], "notes": str(e["fields"].get("status") or "")}
@@ -90,8 +122,14 @@ def build_context(entities: list[dict[str, Any]]) -> dict[str, Any]:
             if e["type"] == "quest"
             and str(e["fields"].get("status") or "").lower() not in CLOSED_QUEST_STATUSES
         ],
-        "vocabulary": [e["name"] for e in entities if e["type"] == "faction"],
+        "vocabulary": vocabulary,
     }
+
+
+def _aliases(raw: Any) -> list[str]:
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    return [str(a).strip() for a in raw or [] if str(a).strip()]
 
 
 def propose(digest: dict[str, Any], store: CampaignStore) -> list[dict[str, Any]]:
