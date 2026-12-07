@@ -196,6 +196,52 @@ def parse_items(text: str) -> list[dict]:
 # -- class features (5e-bits structured JSON) -------------------------------
 
 
+_SMALL_WORDS = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"}
+
+
+def _is_title(words: list[str]) -> bool:
+    return (
+        0 < len(words) <= 7
+        and words[0][:1].isupper()
+        and (words[-1][:1].isupper() or words[-1][:1].isdigit())
+        and all(w[:1].isupper() or w[:1].isdigit() or w.lower() in _SMALL_WORDS for w in words)
+    )
+
+
+def _format_line(line: str) -> str:
+    """Bold a leading 'Using Bardic Inspiration.' run-in heading; a bare short
+    title line ('Fiendish Legacies', 'Abyssal.') becomes a heading of its own."""
+    if _is_title(line.rstrip(".").split()) and not re.search(r"[,;:!?]|\. ", line):
+        return f"**_{line}_**" if line.endswith(".") else f"#### {line}"
+    m = re.match(r"([A-Z][^.:!?]{0,60}?)\. ", line)
+    if m and _is_title(m.group(1).split()):
+        return f"**_{m.group(1)}._** {line[m.end():]}"
+    return line
+
+
+def tidy_prose(text: str) -> str:
+    """5e-bits descriptions are PDF text: a newline after a lowercase word or a
+    comma, or before a lowercase word, is a wrap; any other newline is a line,
+    and 'repre- sented' is a hyphenated line break."""
+    text = re.sub(
+        r"(\S+)[ \t]*\n[ \t]*(?=(\S))",
+        lambda m: m.group(1) + (" " if re.fullmatch(r"[a-z]+|.*,", m.group(1)) or m.group(2).islower() else "\n"),
+        text.strip(),
+    )
+    text = re.sub(r"\b([A-Za-z]+)- (?!(?:or|and|to)\b)([a-z]+)", r"\1\2", text)
+    lines = [_format_line(re.sub(r"\s+", " ", line).strip()) for line in text.split("\n")]
+    return "\n\n".join(line for line in lines if line)
+
+
+def split_paragraphs(body: str) -> str:
+    """A sentence ending on one line and a new one starting on the next is a
+    paragraph break in the source, but Markdown renders a lone newline as a space."""
+    parts = re.split(r"(<table>.*?</table>)", body, flags=re.S)
+    return "".join(
+        p if p.startswith("<table>") else re.sub(r"(?<=[.!?)])[ \t]*\n[ \t]*(?=[A-Z_*])", "\n\n", p) for p in parts
+    )
+
+
 def parse_features(data: list[dict]) -> list[dict]:
     """Class and subclass features. `source`/`origin` drive grouping in the
     app (a character's features are organized by where they come from)."""
@@ -211,7 +257,7 @@ def parse_features(data: list[dict]) -> list[dict]:
                 "source": "subclass" if subclass else "class",
                 "origin": subclass or (f.get("class") or {}).get("name", ""),
                 "level": level,
-                "body": f.get("description", ""),
+                "body": tidy_prose(f.get("description", "")),
             }
         )
     return features
@@ -225,7 +271,7 @@ def parse_traits(data: list[dict]) -> list[dict]:
             "source": "species",
             "origin": ", ".join(s["name"] for s in t.get("species") or []) or "Species",
             "level": 0,
-            "body": t.get("description", ""),
+            "body": tidy_prose(t.get("description", "")),
         }
         for t in data
     ]
@@ -239,7 +285,7 @@ def parse_feats(data: list[dict]) -> list[dict]:
             "source": "feat",
             "origin": "Origin feat" if f.get("type") == "origin" else "Feat",
             "level": 0,
-            "body": f.get("description", ""),
+            "body": tidy_prose(f.get("description", "")),
         }
         for f in data
     ]
@@ -376,6 +422,9 @@ def main() -> None:
     for lst in (spells, monsters, items, rules, features, equipment):
         seen: set[str] = set()
         lst[:] = [e for e in lst if not (e["id"] in seen or seen.add(e["id"]))]
+        for e in lst:
+            if e.get("body"):
+                e["body"] = split_paragraphs(e["body"])
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for fname, data in [
