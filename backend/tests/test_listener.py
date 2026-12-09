@@ -52,6 +52,7 @@ def test_build_context(store: CampaignStore) -> None:
     # closed quests are excluded from open threads
     assert [t["title"] for t in ctx["openThreads"]] == ["The Queen's Men"]
     assert ctx["vocabulary"] == ["Queen's Men"]
+    assert "session" not in ctx
 
 
 def test_build_context_carries_aliases_and_settings(store: CampaignStore) -> None:
@@ -73,6 +74,7 @@ def test_build_context_lists_armed_session_entities_first(store: CampaignStore) 
     ctx = build_context(store.index())
     assert [n["name"] for n in ctx["npcs"]] == ["Old Marta", "Aaron"]
     assert [loc["name"] for loc in ctx["locations"]] == ["Ashen Ward", "Abbey"]
+    assert ctx["session"] == {"name": "Session 13", "npcs": ["Old Marta"], "locations": ["Ashen Ward"]}
 
 
 def test_settings_file_is_optional(store: CampaignStore) -> None:
@@ -178,3 +180,45 @@ def test_digest_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     index = {e["name"]: e for e in store.index()}
     assert "Session 2026-11-07" in index
     assert "The Bell Ringer" in index
+
+
+def test_recap_is_named_and_dated_after_the_played_session(store: CampaignStore) -> None:
+    store.update("session-session-12", fields={"notes": [{"time": "21:05", "text": "The bell rang twice."}]})
+    digest = {**DIGEST, "session": "Session 12", "playedOn": "2026-11-06"}
+
+    proposals = propose(digest, store)
+    recap = proposals[0]
+    assert recap["name"] == "Session 12"
+    assert recap["fields"] == {"date": "2026-11-06", "session": 12}
+    assert "## DM notes\n- 21:05 The bell rang twice." in recap["body"]
+    marta = next(p for p in proposals if p["name"] == "Old Marta")
+    assert marta["summary"] == "Append session 2026-11-06 note"
+
+
+def test_campaign_changes_keep_the_listener_context_current(
+    tmp_path: Path, listener_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from fastapi.testclient import TestClient
+
+    import grimoire.main as main
+
+    store = CampaignStore(tmp_path / "campaign")
+    store.create("npc", "Old Marta", {"role": "Scavenger"}, "Waits.")
+    store.create("session", "Session 13", {"npcs": ["Old Marta"]}, "")
+    monkeypatch.setattr(main, "campaign", store)
+    client = TestClient(main.app)
+    context_file = listener_folder / "campaign-context.json"
+
+    client.put("/api/campaign/npc-old-marta", json={"fields": {"aliases": "Marta"}})
+    assert not context_file.exists()
+
+    listener_folder.mkdir()
+    client.get("/api/campaign")
+    assert not context_file.exists()
+
+    client.post("/api/campaign/session-session-13/arm")
+    ctx = json.loads(context_file.read_text())
+    assert ctx["session"]["name"] == "Session 13"
+    assert ctx["npcs"][0]["aliases"] == ["Marta"]
