@@ -15,6 +15,7 @@ import { Route as PostSessionRouteImport } from './routes/post-session'
 import { Route as PlayerRouteImport } from './routes/player'
 import { Route as CampaignRouteImport } from './routes/campaign'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as JoinCodeRouteImport } from './routes/join.$code'
 
 const TablesRoute = TablesRouteImport.update({
   id: '/tables',
@@ -46,6 +47,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JoinCodeRoute = JoinCodeRouteImport.update({
+  id: '/join/$code',
+  path: '/join/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -54,6 +60,7 @@ export interface FileRoutesByFullPath {
   '/post-session': typeof PostSessionRoute
   '/prep': typeof PrepRoute
   '/tables': typeof TablesRoute
+  '/join/$code': typeof JoinCodeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -62,6 +69,7 @@ export interface FileRoutesByTo {
   '/post-session': typeof PostSessionRoute
   '/prep': typeof PrepRoute
   '/tables': typeof TablesRoute
+  '/join/$code': typeof JoinCodeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -71,13 +79,27 @@ export interface FileRoutesById {
   '/post-session': typeof PostSessionRoute
   '/prep': typeof PrepRoute
   '/tables': typeof TablesRoute
+  '/join/$code': typeof JoinCodeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/campaign' | '/player' | '/post-session' | '/prep' | '/tables'
+    | '/'
+    | '/campaign'
+    | '/player'
+    | '/post-session'
+    | '/prep'
+    | '/tables'
+    | '/join/$code'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/campaign' | '/player' | '/post-session' | '/prep' | '/tables'
+  to:
+    | '/'
+    | '/campaign'
+    | '/player'
+    | '/post-session'
+    | '/prep'
+    | '/tables'
+    | '/join/$code'
   id:
     | '__root__'
     | '/'
@@ -86,6 +108,7 @@ export interface FileRouteTypes {
     | '/post-session'
     | '/prep'
     | '/tables'
+    | '/join/$code'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -95,6 +118,7 @@ export interface RootRouteChildren {
   PostSessionRoute: typeof PostSessionRoute
   PrepRoute: typeof PrepRoute
   TablesRoute: typeof TablesRoute
+  JoinCodeRoute: typeof JoinCodeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -141,6 +165,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/join/$code': {
+      id: '/join/$code'
+      path: '/join/$code'
+      fullPath: '/join/$code'
+      preLoaderRoute: typeof JoinCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -151,6 +182,7 @@ const rootRouteChildren: RootRouteChildren = {
   PostSessionRoute: PostSessionRoute,
   PrepRoute: PrepRoute,
   TablesRoute: TablesRoute,
+  JoinCodeRoute: JoinCodeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
