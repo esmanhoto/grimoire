@@ -134,7 +134,7 @@ export function entitySubline(e: { type: EntityType; fields: Record<string, unkn
   }
 }
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, {
     headers: { "Content-Type": "application/json" },
     ...init,
