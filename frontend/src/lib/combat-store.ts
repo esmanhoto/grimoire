@@ -128,16 +128,18 @@ export function projectForPlayers(state: CombatState): PlayerCombatState {
   return { active: state.active, round: state.round, turnId: state.turnId, combatants: rows };
 }
 
-type Role = "dm" | "player";
+// Mirrors UNPAIRED_CLOSE_CODE in backend/src/grimoire/pairing.py.
+const UNPAIRED_CLOSE_CODE = 4401;
 
 class CombatSocket<S> {
   private ws: WebSocket | null = null;
   private listeners = new Set<() => void>();
   private state: S;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private unpaired = false;
 
   constructor(
-    private role: Role,
+    private path: string,
     empty: S,
   ) {
     this.state = empty;
@@ -153,6 +155,8 @@ class CombatSocket<S> {
 
   getSnapshot = (): S => this.state;
 
+  isUnpaired = (): boolean => this.unpaired;
+
   send(op: string, payload: Record<string, unknown> = {}): void {
     this.ensureConnected();
     if (this.ws?.readyState === WebSocket.OPEN) {
@@ -161,9 +165,9 @@ class CombatSocket<S> {
   }
 
   private ensureConnected(): void {
-    if (this.ws && this.ws.readyState !== WebSocket.CLOSED) return;
+    if (this.unpaired || (this.ws && this.ws.readyState !== WebSocket.CLOSED)) return;
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${window.location.host}/ws/combat?role=${this.role}`);
+    const ws = new WebSocket(`${proto}://${window.location.host}${this.path}`);
     this.ws = ws;
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
@@ -172,7 +176,12 @@ class CombatSocket<S> {
         this.listeners.forEach((fn) => fn());
       }
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
+      if (ev.code === UNPAIRED_CLOSE_CODE) {
+        this.unpaired = true;
+        this.listeners.forEach((fn) => fn());
+        return;
+      }
       if (this.listeners.size > 0 && !this.retryTimer) {
         this.retryTimer = setTimeout(() => {
           this.retryTimer = null;
@@ -183,8 +192,8 @@ class CombatSocket<S> {
   }
 }
 
-export const dmCombat = new CombatSocket<CombatState>("dm", EMPTY_DM);
-export const playerCombat = new CombatSocket<PlayerCombatState>("player", EMPTY_PLAYER);
+export const dmCombat = new CombatSocket<CombatState>("/ws/combat", EMPTY_DM);
+export const playerCombat = new CombatSocket<PlayerCombatState>("/ws/player", EMPTY_PLAYER);
 
 export function useDmCombat(): CombatState {
   return useSyncExternalStore(dmCombat.subscribe, dmCombat.getSnapshot);
@@ -192,6 +201,12 @@ export function useDmCombat(): CombatState {
 
 export function usePlayerCombat(): PlayerCombatState {
   return useSyncExternalStore(playerCombat.subscribe, playerCombat.getSnapshot);
+}
+
+/** True once the server has closed the player socket because this device
+ * isn't paired (never was, or the DM unpaired it). */
+export function usePlayerUnpaired(): boolean {
+  return useSyncExternalStore(playerCombat.subscribe, playerCombat.isUnpaired);
 }
 
 function pcCombatant(p: Character) {
