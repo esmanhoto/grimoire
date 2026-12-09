@@ -1,16 +1,17 @@
 """Grimoire backend: serves the built SPA, the API, and the combat WebSocket.
 
-Single trusted LAN table — no auth by design (see docs/plan.md). Role is
-declared by the connecting client: the DM dashboard connects as "dm", player
-phones as "player". Player connections only ever receive the projected view.
+This server is the DM's: trusted LAN, no auth (see docs/plan.md), and its
+/ws/combat socket is always the DM. Player phones pair once by QR and talk to
+the player socket, which is also served alone on GRIMOIRE_PLAYER_PORT so that
+port can be exposed to the internet (see player_server.py).
 """
 
 from __future__ import annotations
 
-import asyncio
 import os
 import socket
 from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -24,48 +25,35 @@ from pydantic import BaseModel
 from .campaign import CampaignError, CampaignStore
 from .combat import CombatEngine, CombatError
 from .content import ContentStore
+from .hub import Hub
+from .pairing import CODE_TTL_SECONDS, PairingStore
+from .player_server import create_player_app, player_router, serving
 from .seed import seed_if_missing
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 CAMPAIGN_DIR = Path(os.environ.get("GRIMOIRE_CAMPAIGN_DIR", REPO_ROOT / "campaign"))
-
-app = FastAPI(title="Grimoire")
+PLAYER_HOST = os.environ.get("GRIMOIRE_PLAYER_HOST", "0.0.0.0")
+PLAYER_PORT = int(os.environ.get("GRIMOIRE_PLAYER_PORT", "8011"))
 
 engine = CombatEngine()
 content = ContentStore(REPO_ROOT / "content")
 seed_if_missing(CAMPAIGN_DIR)
 campaign = CampaignStore(CAMPAIGN_DIR)
+pairing = PairingStore(CAMPAIGN_DIR / ".grimoire" / "player-devices.json")
+hub = Hub(engine)
+players = player_router(engine, hub, campaign, pairing)
+player_app = create_player_app(players, FRONTEND_DIST)
 
 
-class Hub:
-    """Tracks live WebSocket connections and broadcasts role-appropriate state."""
-
-    def __init__(self) -> None:
-        self.connections: dict[WebSocket, str] = {}
-        self.lock = asyncio.Lock()
-
-    async def join(self, ws: WebSocket, role: str) -> None:
-        async with self.lock:
-            self.connections[ws] = role
-
-    async def leave(self, ws: WebSocket) -> None:
-        async with self.lock:
-            self.connections.pop(ws, None)
-
-    async def broadcast_state(self) -> None:
-        full = {"type": "state", "state": engine.full_view()}
-        projected = {"type": "state", "state": engine.player_view()}
-        async with self.lock:
-            targets = list(self.connections.items())
-        for ws, role in targets:
-            try:
-                await ws.send_json(full if role == "dm" else projected)
-            except Exception:
-                await self.leave(ws)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):  # noqa: ANN201 - async context manager
+    async with serving(player_app, PLAYER_HOST, PLAYER_PORT):
+        yield
 
 
-hub = Hub()
+app = FastAPI(title="Grimoire", lifespan=lifespan)
+app.include_router(players)
 
 
 @app.get("/api/health")
@@ -85,10 +73,54 @@ def _lan_ip() -> str:
         s.close()
 
 
-@app.get("/api/server-info")
-async def server_info() -> dict:
-    port = int(os.environ.get("GRIMOIRE_PORT", "8010"))
-    return {"lanUrl": f"http://{_lan_ip()}:{port}"}
+def _player_base_url() -> tuple[str, bool]:
+    """Where phones reach the player server, and whether that is a public
+    (internet) address rather than this machine's LAN address."""
+    public = os.environ.get("GRIMOIRE_PLAYER_URL", "").strip().rstrip("/")
+    if public:
+        return public, True
+    return f"http://{_lan_ip()}:{PLAYER_PORT}", False
+
+
+@app.post("/api/pairing/code")
+async def pairing_code() -> dict:
+    base, public = _player_base_url()
+    code = pairing.issue_code()
+    return {"code": code, "joinUrl": f"{base}/join/{code}", "public": public, "expiresIn": CODE_TTL_SECONDS}
+
+
+@app.get("/api/pairing/devices")
+async def paired_devices() -> dict:
+    names = {p["id"]: p["name"] for p in campaign.party()}
+    online = hub.connected_devices()
+    return {
+        "devices": [
+            {
+                "id": d.id,
+                "characterId": d.character_id,
+                "characterName": names.get(d.character_id, d.character_id),
+                "pairedAt": d.paired_at,
+                "lastSeen": d.last_seen,
+                "online": d.id in online,
+            }
+            for d in pairing.devices
+        ]
+    }
+
+
+@app.delete("/api/pairing/devices/{device_id}")
+async def unpair_device(device_id: str) -> dict:
+    if not pairing.revoke(device_id):
+        raise HTTPException(status_code=404, detail=f"no paired device '{device_id}'")
+    await hub.disconnect_devices({device_id})
+    return {"unpaired": [device_id]}
+
+
+@app.delete("/api/pairing/devices")
+async def unpair_all() -> dict:
+    ids = pairing.revoke_all()
+    await hub.disconnect_devices(set(ids))
+    return {"unpaired": ids}
 
 
 @app.get("/api/combat")
@@ -404,19 +436,17 @@ async def campaign_delete(entity_id: str) -> dict:
 
 
 @app.websocket("/ws/combat")
-async def combat_ws(ws: WebSocket, role: str = "player") -> None:
-    role = "dm" if role == "dm" else "player"
+async def combat_ws(ws: WebSocket) -> None:
     await ws.accept()
-    await hub.join(ws, role)
+    await hub.join(ws, "dm")
     try:
-        state = engine.full_view() if role == "dm" else engine.player_view()
-        await ws.send_json({"type": "state", "state": state})
+        await ws.send_json({"type": "state", "state": engine.full_view()})
         while True:
             msg = await ws.receive_json()
             if msg.get("type") != "action":
                 continue
             try:
-                engine.apply(msg.get("op", ""), msg.get("payload") or {}, role)
+                engine.apply(msg.get("op", ""), msg.get("payload") or {}, "dm")
             except CombatError as e:
                 await ws.send_json({"type": "error", "message": str(e)})
                 continue
