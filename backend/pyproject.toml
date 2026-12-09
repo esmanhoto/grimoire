@@ -5,12 +5,13 @@ description = "Grimoire — local-first DM companion backend (API, combat sync, 
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
+    "python-dotenv>=1.0",
     "pyyaml>=6.0.3",
     "uvicorn[standard]>=0.30",
 ]
 
 [project.scripts]
-grimoire = "grimoire.main:run"
+grimoire = "grimoire.cli:run"
 
 [dependency-groups]
 dev = [
