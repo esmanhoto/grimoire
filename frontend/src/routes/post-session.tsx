@@ -26,6 +26,7 @@ type Digest = {
   summary?: string;
   recap?: string;
   createdAt?: string;
+  playedOn?: string;
   model?: string;
   events?: { who?: string; what: string }[];
   loot?: { item: string; recipient?: string }[];
@@ -39,6 +40,8 @@ type Digest = {
 type ListenerSession = {
   folder: string;
   createdAt?: string;
+  session?: string;
+  playedOn?: string;
   model?: string;
   summary?: string;
 };
@@ -185,9 +188,11 @@ function PostSession() {
                       }
                     >
                       <div className="flex items-center gap-2">
-                        <span className="font-display text-sm text-gold">{s.folder}</span>
-                        {s.createdAt && (
-                          <span className="text-[10px] text-muted-foreground">{s.createdAt.slice(0, 10)}</span>
+                        <span className="font-display text-sm text-gold">{s.session || s.folder}</span>
+                        {(s.playedOn || s.createdAt) && (
+                          <span className="text-[10px] text-muted-foreground">
+                            {s.playedOn || s.createdAt?.slice(0, 10)}
+                          </span>
                         )}
                       </div>
                       {s.summary && (
@@ -217,7 +222,7 @@ function PostSession() {
             </div>
             <div className="text-xs text-muted-foreground">
               {digest
-                ? [digest.createdAt?.slice(0, 10), digest.model && `digested by ${digest.model}`]
+                ? [digest.playedOn || digest.createdAt?.slice(0, 10), digest.model && `digested by ${digest.model}`]
                     .filter(Boolean)
                     .join(" · ")
                 : "…or click to choose the file from your session folder"}
