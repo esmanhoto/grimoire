@@ -26,7 +26,7 @@ Name: **Grimoire**.
 - **AI (all local, $0):**
   - Transcription: `whisper.cpp` / `faster-whisper`.
   - Summarization: `qwen32b` via Ollama.
-- **Trust model:** single trusted LAN table, **no auth**. Any player device can edit any player-character's visible fields; the DM can always override. (Optional "claim your character" step is a later nice-to-have, not in v1.)
+- **Trust model:** the DM's server is a single trusted LAN machine, **no auth**. Player phones pair once by scanning a short-lived QR code and claiming their PC; a paired phone edits only that PC's visible fields, and the DM can always override or unpair it. Players reach a separate player-only port that can be exposed (e.g. via Tailscale Funnel) without exposing the DM dashboard.
 
 ---
 
@@ -109,12 +109,12 @@ Four nav pages plus one standalone screen:
 - Also available as a **dashboard panel** for live lookup (§3.1).
 
 ### 3.6 Player View (standalone route, on my phone at the table)
-- Separate URL served by the same local server; phone opens it over Wi-Fi (QR code to connect). Own lightweight component, but subscribes to the **same combat state** and the **same "player projection" rules** as the tracker (shared logic, separate presentation).
+- Separate URL served by the same local process on its own player-only port; phone pairs once via QR, then opens it over Wi-Fi or, with a tunnel, over mobile data. Own lightweight component, but subscribes to the **same combat state** and the **same "player projection" rules** as the tracker (shared logic, separate presentation).
 - **Read + limited edit.** Players can edit exactly what they can see:
-  - **Editable by players:** their PC's current/temp HP, AC, effects/conditions, concentration toggle, and their **initiative roll**.
+  - **Editable by players:** their own PC's current/temp HP, AC, effects/conditions, concentration toggle, and their **initiative roll**.
   - **Not visible/editable:** enemies are hidden or status-only (healthy / bloodied / down) and locked — no monster data, no HP/AC numbers.
 - Edits write back live to the shared state, so my DM tracker updates when a player marks concentration or logs damage. Gradual by design: I do it all at first, delegate whenever.
-- No cloud, offline.
+- No cloud; works offline on a shared Wi-Fi. Mobile data needs a free tunnel (Tailscale Funnel) to the player port.
 
 ---
 
@@ -133,7 +133,7 @@ Four nav pages plus one standalone screen:
 - No dice roller (real dice at the table).
 - No random generators / random tables (I prep well).
 - No encounter difficulty / CR calculator.
-- No multi-user accounts, no login, no cloud sync (single trusted LAN table).
+- No multi-user accounts, no login, no cloud sync (single trusted DM machine; players pair by QR, no passwords).
 
 ---
 
