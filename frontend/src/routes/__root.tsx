@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
@@ -6,17 +6,8 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { QRCodeSVG } from "qrcode.react";
-import { LayoutDashboard, ScrollText, Mic2, BookOpen, Smartphone, Dices } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { LayoutDashboard, ScrollText, Mic2, BookOpen, Dices } from "lucide-react";
+import { PlayerPairingDialog } from "@/components/grimoire/PlayerPairingDialog";
 
 function NotFoundComponent() {
   return (
@@ -84,7 +75,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isPlayerView = pathname.startsWith("/player");
+  const isPlayerView = pathname.startsWith("/player") || pathname.startsWith("/join/");
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -161,7 +152,7 @@ function TopNav() {
         </nav>
 
         <div className="ml-auto flex items-center gap-3">
-          <PlayerViewQR />
+          <PlayerPairingDialog />
         </div>
       </div>
       <nav className="md:hidden flex items-center gap-1 px-3 pb-2 overflow-x-auto">
@@ -184,59 +175,5 @@ function TopNav() {
         })}
       </nav>
     </header>
-  );
-}
-
-function PlayerViewQR() {
-  // Phones can't dial "localhost" (that's themselves) — ask the backend for
-  // the machine's LAN address and encode that in the QR instead.
-  const { data } = useQuery({
-    queryKey: ["server-info"],
-    queryFn: async () => {
-      const r = await fetch("/api/server-info");
-      if (!r.ok) throw new Error("no server info");
-      return (await r.json()) as { lanUrl: string };
-    },
-    staleTime: 60_000,
-  });
-  const isLocalhost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-  const base = isLocalhost && data?.lanUrl ? data.lanUrl : window.location.origin;
-  const playerUrl = `${base}/player`;
-  return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2 border-primary/40 text-gold hover:text-gold hover:bg-primary/10">
-          <Smartphone className="w-4 h-4" />
-          <span className="hidden sm:inline">Player View</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="glass-panel border-primary/30 max-w-md">
-        <DialogHeader>
-          <DialogTitle className="font-display text-2xl text-gold tracking-wider">
-            Player View
-          </DialogTitle>
-          <DialogDescription>
-            Scan with a phone to open the table-side view players use across the table.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col items-center gap-4 pt-2">
-          <div className="p-4 rounded-xl bg-parchment ornate-frame glow-gold">
-            <QRCodeSVG value={playerUrl} size={200} bgColor="transparent" fgColor="#1a1108" level="M" />
-          </div>
-          <code className="text-sm text-gold select-all">{playerUrl}</code>
-          <p className="text-xs text-muted-foreground text-center max-w-xs">
-            The phone must be on the same Wi-Fi (or hotspot) network as this machine.
-          </p>
-          <a
-            href="/player"
-            target="_blank"
-            rel="noreferrer"
-            className="text-sm text-muted-foreground hover:text-gold underline underline-offset-4"
-          >
-            Open in new tab
-          </a>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }
