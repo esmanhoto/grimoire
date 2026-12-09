@@ -9,6 +9,7 @@ reviews in the Post-Session page before anything is written.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,6 +37,8 @@ def list_listener_sessions(root: Path) -> list[dict[str, Any]]:
             {
                 "folder": folder.name,
                 "createdAt": digest.get("createdAt"),
+                "session": digest.get("session"),
+                "playedOn": digest.get("playedOn"),
                 "model": digest.get("model"),
                 "summary": str(digest.get("summary") or "")[:220],
             }
@@ -89,6 +92,12 @@ def build_context(entities: list[dict[str, Any]], settings: dict[str, Any] | Non
     armed = next(
         (e for e in entities if e["type"] == "session" and e["fields"].get("status") == "armed"), None
     )
+    if armed:
+        context["session"] = {
+            "name": armed["name"],
+            "npcs": [str(n) for n in armed["fields"].get("npcs") or []],
+            "locations": [str(n) for n in armed["fields"].get("locations") or []],
+        }
     focus = {
         str(n).lower()
         for key in ("npcs", "locations")
@@ -126,6 +135,16 @@ def build_context(entities: list[dict[str, Any]], settings: dict[str, Any] | Non
     }
 
 
+def write_context(path: Path, context: dict[str, Any]) -> bool:
+    """Keep the listener's campaign-context.json current; skipped when the listener isn't installed."""
+    if not path.parent.is_dir():
+        return False
+    staged = path.with_name(path.name + ".tmp")
+    staged.write_text(json.dumps(context, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    staged.replace(path)
+    return True
+
+
 def _aliases(raw: Any) -> list[str]:
     if isinstance(raw, str):
         raw = raw.split(",")
@@ -137,7 +156,13 @@ def propose(digest: dict[str, Any], store: CampaignStore) -> list[dict[str, Any]
     by_type_name = {(e["type"], e["name"].lower()): e for e in entities}
     existing_slugs = {(e["type"], e["id"].partition("-")[2]) for e in entities}
 
-    date = str(digest.get("createdAt") or "")[:10] or datetime.now().strftime("%Y-%m-%d")
+    date = (
+        str(digest.get("playedOn") or "")
+        or str(digest.get("createdAt") or "")[:10]
+        or datetime.now().strftime("%Y-%m-%d")
+    )
+    session_name = str(digest.get("session") or "").strip()
+    played = by_type_name.get(("session", session_name.lower())) if session_name else None
     proposals: list[dict[str, Any]] = []
 
     def add(
@@ -162,15 +187,22 @@ def propose(digest: dict[str, Any], store: CampaignStore) -> list[dict[str, Any]
             }
         )
 
-    recap_name = f"Session {date}"
+    base_name = session_name or f"Session {date}"
+    recap_name = base_name
     suffix = 2
     while ("recap", slugify(recap_name)) in existing_slugs:
-        recap_name = f"Session {date} ({suffix})"
+        recap_name = f"{base_name} ({suffix})"
         suffix += 1
+    recap_fields: dict[str, Any] = {"date": date}
+    number = re.match(r"session\s+(\d+)", session_name, re.IGNORECASE)
+    if number:
+        recap_fields["session"] = int(number.group(1))
+    notes = (played or {}).get("fields", {}).get("notes") or []
     add(
         "create", "recap", recap_name,
-        "New session recap page with summary, events, loot and quotes",
-        {"date": date}, _recap_body(digest),
+        "New session recap page with summary, events, loot and quotes"
+        + (f", plus {len(notes)} quick note(s)" if notes else ""),
+        recap_fields, _recap_body(digest, notes),
     )
 
     for kind, etype in (("npcs", "npc"), ("locations", "location")):
@@ -243,8 +275,17 @@ def propose(digest: dict[str, Any], store: CampaignStore) -> list[dict[str, Any]
     return proposals
 
 
-def _recap_body(digest: dict[str, Any]) -> str:
+def _recap_body(digest: dict[str, Any], notes: list[dict[str, Any]] | None = None) -> str:
     parts: list[str] = [str(digest.get("summary") or "").strip()]
+
+    note_lines = []
+    for note in notes or []:
+        text = str(note.get("text") or "").strip()
+        time = str(note.get("time") or "").strip()
+        if text:
+            note_lines.append(f"- {time + ' ' if time else ''}{text}")
+    if note_lines:
+        parts.append("## DM notes\n" + "\n".join(note_lines))
 
     events = digest.get("events") or []
     if events:
