@@ -3,8 +3,9 @@ import { useState } from "react";
 import { HPBar } from "@/components/grimoire/HPBar";
 import { CommitNumberInput } from "@/components/grimoire/CommitNumberInput";
 import { Shield, Heart, Zap, Skull, X, Check, ShieldAlert } from "lucide-react";
-import { usePlayerCombat, playerCombat, type PlayerRow } from "@/lib/combat-store";
-import { useParty } from "@/lib/campaign";
+import { PlayerNotice, PlayerShell } from "@/components/grimoire/PlayerShell";
+import { usePlayerCombat, usePlayerUnpaired, playerCombat, type PlayerRow } from "@/lib/combat-store";
+import { usePlayerMe, type PartyMember } from "@/lib/pairing";
 import { classIcon } from "@/lib/class-icons";
 import { durationBadge } from "@/lib/effect-presets";
 import { cn } from "@/lib/utils";
@@ -14,48 +15,57 @@ export const Route = createFileRoute("/player")({
 });
 
 function PlayerView() {
+  const me = usePlayerMe();
+  if (me.isPending) return <PlayerShell subtitle="Table View" />;
+  if (me.isError) {
+    return (
+      <PlayerShell subtitle="Table View">
+        <PlayerNotice title="Can't reach the DM">Check your connection, then reload this page.</PlayerNotice>
+      </PlayerShell>
+    );
+  }
+  if (!me.data.paired) return <NotPaired />;
+  return <PairedPlayerView characterId={me.data.characterId} party={me.data.party} />;
+}
+
+function NotPaired() {
+  return (
+    <PlayerShell subtitle="Table View">
+      <PlayerNotice title="Join the table">
+        Scan the QR code on the DM's screen with this phone and pick your character. You only need to do it once.
+      </PlayerNotice>
+    </PlayerShell>
+  );
+}
+
+function PairedPlayerView({ characterId, party }: { characterId: string; party: PartyMember[] }) {
   const state = usePlayerCombat();
-  const party = useParty();
+  const unpaired = usePlayerUnpaired();
+  if (unpaired) return <NotPaired />;
+
   const rows = state.combatants;
   const activeId = state.turnId ?? rows[0]?.id ?? null;
   const activeRow = rows.find((r) => r.id === activeId);
+  const character = party.find((p) => p.id === characterId);
 
   const send = (op: string, payload: Record<string, unknown> = {}) => playerCombat.send(op, payload);
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-30 backdrop-blur-xl bg-background/60 border-b border-primary/30">
-        <div className="max-w-md mx-auto px-4 py-3 flex items-center gap-3">
-          <img
-            src="/logo-mark.png"
-            alt="DM Grimoire"
-            className="w-10 h-10 rounded-lg object-cover ring-1 ring-[var(--gold)]/50 glow-gold"
-          />
-          <div className="flex-1 min-w-0">
-            <div className="font-display text-xl text-gold tracking-widest leading-none">DM GRIMOIRE</div>
-            <div className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground mt-0.5">Table View</div>
+    <PlayerShell
+      subtitle={character ? `Playing ${character.name}` : "Table View"}
+      aside={
+        state.active && (
+          <div className="ornate-frame px-3 py-1.5 text-center">
+            <div className="text-[9px] uppercase tracking-widest text-gold-soft leading-none">Round</div>
+            <div className="font-display text-lg text-gold leading-none mt-0.5">{state.round}</div>
           </div>
-          {state.active && (
-            <div className="ornate-frame px-3 py-1.5 text-center">
-              <div className="text-[9px] uppercase tracking-widest text-gold-soft leading-none">Round</div>
-              <div className="font-display text-lg text-gold leading-none mt-0.5">{state.round}</div>
-            </div>
-          )}
-        </div>
-      </header>
-
+        )
+      }
+    >
       {!state.active ? (
-        <div className="max-w-md mx-auto px-4 py-20 text-center space-y-4">
-          <img
-            src="/logo.png"
-            alt="DM Grimoire"
-            className="w-44 h-44 mx-auto rounded-full ring-1 ring-[var(--gold)]/40 glow-gold"
-          />
-          <div className="font-display text-2xl text-gold tracking-wider">No combat right now</div>
-          <p className="text-sm text-muted-foreground">
-            When the DM starts combat, initiative order will appear here. Keep this page open.
-          </p>
-        </div>
+        <PlayerNotice title="No combat right now">
+          When the DM starts combat, initiative order will appear here. Keep this page open.
+        </PlayerNotice>
       ) : (
         <div className="max-w-md mx-auto px-4 py-4 space-y-3">
           <div className="ornate-frame p-4 bg-arcane text-primary-foreground shadow-arcane">
@@ -69,10 +79,18 @@ function PlayerView() {
             {rows.map((r) => {
               const isActive = r.id === activeId;
               const isPc = r.kind === "pc";
+              const mine = isPc && r.ref === characterId;
               return (
-                <li key={r.id} className={cn("ornate-frame p-3 transition-all", isActive ? "bg-arcane/20 border-primary shadow-arcane" : "bg-black/30")}>
+                <li
+                  key={r.id}
+                  className={cn(
+                    "ornate-frame p-3 transition-all",
+                    isActive ? "bg-arcane/20 border-primary shadow-arcane" : "bg-black/30",
+                    mine && "ring-1 ring-[var(--emerald-arcane)]/60",
+                  )}
+                >
                   <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
-                    {isPc ? (
+                    {mine ? (
                       <CommitNumberInput
                         value={r.initiative}
                         onCommit={(v) => send("set_initiative", { id: r.id, value: v })}
@@ -100,6 +118,7 @@ function PlayerView() {
                           <Skull className="w-4 h-4 text-[var(--blood)]" />
                         )}
                         <span className={cn("font-display truncate", isActive ? "text-gold text-lg" : "text-base")}>{r.name}</span>
+                        {mine && <span className="text-[9px] uppercase tracking-widest text-[var(--emerald-arcane)]">You</span>}
                       </div>
                       {isPc ? (
                         <div className="mt-1.5 flex items-center gap-3 text-xs flex-wrap">
@@ -125,12 +144,12 @@ function PlayerView() {
                             >
                               {e.label}
                               {durationBadge(e) && <span className="opacity-60">· {durationBadge(e)}</span>}
-                              {isPc && e.durationType === "next-attack" && (
+                              {mine && e.durationType === "next-attack" && (
                                 <button onClick={() => send("consume_effect", { id: r.id, effectId: e.id })} title="Used it" className="hover:text-foreground">
                                   <Check className="w-2.5 h-2.5" />
                                 </button>
                               )}
-                              {isPc && (
+                              {mine && (
                                 <button onClick={() => send("remove_effect", { id: r.id, effectId: e.id })} className="hover:text-foreground">
                                   <X className="w-2.5 h-2.5" />
                                 </button>
@@ -142,12 +161,12 @@ function PlayerView() {
                       {isPc && r.maxHp != null && (<div className="mt-2"><HPBar hp={r.hp ?? 0} maxHp={r.maxHp} tempHp={r.tempHp} /></div>)}
                     </div>
                     <div className="flex flex-col justify-center">
-                      {isPc && (
+                      {mine && (
                         <HpDeltaBox onDelta={(d) => send("apply_hp_delta", { id: r.id, delta: d })} />
                       )}
                     </div>
                   </div>
-                  {isPc && <PcEditRow row={r} send={send} />}
+                  {mine && <PcEditRow row={r} send={send} />}
                 </li>
               );
             })}
@@ -158,7 +177,7 @@ function PlayerView() {
           </div>
         </div>
       )}
-    </div>
+    </PlayerShell>
   );
 }
 
