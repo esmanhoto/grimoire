@@ -229,7 +229,7 @@ function ExportContextButton() {
       className="gap-2 border-primary/40"
       onClick={run}
       disabled={busy}
-      title="Export campaign-context.json for D&D Listener (session recorder)"
+      title="Download campaign-context.json. Grimoire already keeps ~/DnD Listener/campaign-context.json current after every change."
     >
       <AudioLines className="w-4 h-4" /> Listener Context
     </Button>
