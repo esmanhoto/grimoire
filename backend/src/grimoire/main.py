@@ -15,7 +15,6 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-import uvicorn
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -31,8 +30,16 @@ from .player_server import create_player_app, player_router, serving
 from .seed import seed_if_missing
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _path_setting(name: str, default: Path) -> Path:
+    """A folder from the environment; relative paths count from the repo root, like .env."""
+    raw = os.environ.get(name, "").strip()
+    return REPO_ROOT / Path(raw).expanduser() if raw else default
+
+
 FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
-CAMPAIGN_DIR = Path(os.environ.get("GRIMOIRE_CAMPAIGN_DIR", REPO_ROOT / "campaign"))
+CAMPAIGN_DIR = _path_setting("GRIMOIRE_CAMPAIGN_DIR", REPO_ROOT / "campaign")
 PLAYER_HOST = os.environ.get("GRIMOIRE_PLAYER_HOST", "0.0.0.0")
 PLAYER_PORT = int(os.environ.get("GRIMOIRE_PLAYER_PORT", "8011"))
 
@@ -319,9 +326,7 @@ def resync_dndbeyond(req: DdbResync) -> dict:
         raise HTTPException(status_code=400, detail=str(e))
 
 
-LISTENER_SESSIONS_DIR = Path(
-    os.environ.get("GRIMOIRE_LISTENER_DIR", Path.home() / "DnD Listener" / "sessions")
-)
+LISTENER_SESSIONS_DIR = _path_setting("GRIMOIRE_LISTENER_DIR", Path.home() / "DnD Listener" / "sessions")
 LISTENER_CONTEXT_FILE = LISTENER_SESSIONS_DIR.parent / "campaign-context.json"
 
 
@@ -476,15 +481,3 @@ else:
             {"detail": "frontend not built — run `bun run build` in frontend/, or use the Vite dev server"},
             status_code=503,
         )
-
-
-def run() -> None:
-    uvicorn.run(
-        "grimoire.main:app",
-        host=os.environ.get("GRIMOIRE_HOST", "0.0.0.0"),
-        port=int(os.environ.get("GRIMOIRE_PORT", "8010")),
-    )
-
-
-if __name__ == "__main__":
-    run()
