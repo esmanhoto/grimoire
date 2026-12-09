@@ -94,7 +94,7 @@ class CombatError(ValueError):
     pass
 
 
-# Ops a player device may send, and only against a PC. Everything else is DM-only.
+# Ops a player device may send, and only against its own PC. Everything else is DM-only.
 PLAYER_OPS = {
     "set_initiative",
     "apply_hp_delta",
@@ -170,21 +170,25 @@ class CombatEngine:
 
     # -- mutations ----------------------------------------------------------
 
-    def apply(self, op: str, payload: dict[str, Any], role: str) -> None:
+    def apply(self, op: str, payload: dict[str, Any], role: str, character_id: str | None = None) -> None:
+        """Apply one op. A player acts as `character_id` (the PC entity it
+        paired as) and may only target the combatant built from that PC."""
         allowed = DM_OPS if role == "dm" else PLAYER_OPS
         if op not in allowed:
             raise CombatError(f"op '{op}' not allowed for role '{role}'")
         handler = getattr(self, f"_op_{op}", None)
         if handler is None:
             raise CombatError(f"unknown op '{op}'")
+        if role != "dm":
+            target = self._get(payload)
+            if target.kind != "pc" or target.ref is None or target.ref != character_id:
+                raise CombatError("players can only edit their own character")
         handler(payload, role)
 
-    def _get(self, payload: dict[str, Any], role: str) -> Combatant:
+    def _get(self, payload: dict[str, Any]) -> Combatant:
         cid = payload.get("id")
         for c in self.state.combatants:
             if c.id == cid:
-                if role == "player" and c.kind != "pc":
-                    raise CombatError("players can only edit player characters")
                 return c
         raise CombatError(f"no combatant '{cid}'")
 
@@ -252,39 +256,39 @@ class CombatEngine:
         self._renumber_all()
 
     def _op_remove_combatant(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         self.state.combatants.remove(c)
         if self.state.turn_id == c.id:
             self.state.turn_id = None
         self._renumber_all()
 
     def _op_set_visibility(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         if c.kind == "pc":
             raise CombatError("PCs are always visible")
         c.visible_to_players = bool(payload.get("visible", True))
 
     def _op_rename(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         name = str(payload.get("name") or "").strip()
         if not name:
             raise CombatError("a name is required")
         c.name = name
 
     def _op_set_initiative(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         c.initiative = int(payload.get("value", 0))
 
     def _op_set_ac(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         c.ac = max(0, int(payload.get("value", 0)))
 
     def _op_set_temp_hp(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         c.temp_hp = max(0, int(payload.get("value", 0)))
 
     def _op_apply_hp_delta(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         delta = int(payload.get("delta", 0))
         if delta < 0:
             dmg = -delta
@@ -298,7 +302,7 @@ class CombatEngine:
             c.hp = min(c.max_hp, c.hp + delta)
 
     def _op_add_effect(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         e = payload.get("effect", {})
         effect = Effect.model_validate({"id": _new_id("e"), **{k: v for k, v in e.items() if k != "id"}})
         if effect.duration_type == "concentration" and effect.source_id is None:
@@ -312,7 +316,7 @@ class CombatEngine:
         c.effects.append(effect)
 
     def _op_remove_effect(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         eid = payload.get("effectId")
         c.effects = [e for e in c.effects if e.id != eid]
 
@@ -321,7 +325,7 @@ class CombatEngine:
         self._op_remove_effect(payload, role)
 
     def _op_resolve_save(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         eid = payload.get("effectId")
         passed = bool(payload.get("passed"))
         if passed:
@@ -339,7 +343,7 @@ class CombatEngine:
             ]
 
     def _op_set_concentration(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         spell = payload.get("spell")
         if c.concentrating is not None:
             # starting a new concentration (or clearing) drops the old spell's effects
@@ -352,11 +356,11 @@ class CombatEngine:
             c.concentration_save_dc = None
 
     def _op_clear_concentration_reminder(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         c.concentration_save_dc = None
 
     def _op_break_concentration(self, payload: dict[str, Any], role: str) -> None:
-        c = self._get(payload, role)
+        c = self._get(payload)
         c.concentrating = None
         c.concentration_save_dc = None
         self._drop_linked_effects(c.id)
