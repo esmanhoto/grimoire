@@ -10,11 +10,12 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -289,6 +290,33 @@ def resync_dndbeyond(req: DdbResync) -> dict:
 LISTENER_SESSIONS_DIR = Path(
     os.environ.get("GRIMOIRE_LISTENER_DIR", Path.home() / "DnD Listener" / "sessions")
 )
+LISTENER_CONTEXT_FILE = LISTENER_SESSIONS_DIR.parent / "campaign-context.json"
+
+
+CAMPAIGN_CHANGING_ROUTES = ("/api/campaign", "/api/import/dndbeyond", "/api/import/digest/apply")
+
+
+@app.middleware("http")
+async def keep_listener_context_current(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    if (
+        request.method != "GET"
+        and response.status_code < 400
+        and request.url.path.startswith(CAMPAIGN_CHANGING_ROUTES)
+    ):
+        sync_listener_context()
+    return response
+
+
+def sync_listener_context() -> None:
+    from .listener import build_context, write_context
+
+    try:
+        write_context(LISTENER_CONTEXT_FILE, build_context(campaign.index(), campaign.settings()))
+    except OSError as e:
+        print(f"Could not update {LISTENER_CONTEXT_FILE}: {e}")
 
 
 @app.get("/api/listener/sessions")
