@@ -1,8 +1,8 @@
 from grimoire.combat import CombatEngine
 
 PARTY = [
-    {"name": "Ilyana", "kind": "pc", "ac": 14, "hp": 46, "maxHp": 52, "initiativeBonus": 2},
-    {"name": "Kaervek", "kind": "pc", "ac": 20, "hp": 68, "maxHp": 72, "initiativeBonus": 0},
+    {"name": "Ilyana", "kind": "pc", "ref": "pc-ilyana", "ac": 14, "hp": 46, "maxHp": 52, "initiativeBonus": 2},
+    {"name": "Kaervek", "kind": "pc", "ref": "pc-kaervek", "ac": 20, "hp": 68, "maxHp": 72, "initiativeBonus": 0},
 ]
 
 
@@ -66,17 +66,17 @@ def test_save_ends_prompts_and_resolves():
 def test_next_attack_consumed_by_hand():
     e = started()
     ilyana = cid(e, "Ilyana")
-    e.apply("add_effect", {"id": ilyana, "effect": {"label": "Guiding Bolt", "kind": "spell", "durationType": "next-attack"}}, "player")
+    e.apply("add_effect", {"id": ilyana, "effect": {"label": "Guiding Bolt", "kind": "spell", "durationType": "next-attack"}}, "player", "pc-ilyana")
     e.apply("next_turn", {}, "dm")  # one-shots never expire on their own
     eff = effects(e, "Ilyana")[0]
-    e.apply("consume_effect", {"id": ilyana, "effectId": eff.id}, "player")
+    e.apply("consume_effect", {"id": ilyana, "effectId": eff.id}, "player", "pc-ilyana")
     assert effects(e, "Ilyana") == []
 
 
 def test_concentration_links_and_breaks():
     e = started()
     ilyana, kaervek = cid(e, "Ilyana"), cid(e, "Kaervek")
-    e.apply("set_concentration", {"id": kaervek, "spell": "Bless"}, "player")
+    e.apply("set_concentration", {"id": kaervek, "spell": "Bless"}, "player", "pc-kaervek")
     # applying a Bless effect auto-links to the concentrating caster
     e.apply("add_effect", {"id": ilyana, "effect": {"label": "Bless", "kind": "spell", "durationType": "concentration"}}, "dm")
     assert effects(e, "Ilyana")[0].source_id == kaervek
@@ -87,7 +87,7 @@ def test_concentration_links_and_breaks():
 def test_new_concentration_drops_previous_spells_effects():
     e = started()
     ilyana, kaervek = cid(e, "Ilyana"), cid(e, "Kaervek")
-    e.apply("set_concentration", {"id": kaervek, "spell": "Bless"}, "player")
+    e.apply("set_concentration", {"id": kaervek, "spell": "Bless"}, "player", "pc-kaervek")
     e.apply("add_effect", {"id": ilyana, "effect": {"label": "Bless", "kind": "spell", "durationType": "concentration"}}, "dm")
-    e.apply("set_concentration", {"id": kaervek, "spell": "Hold Person"}, "player")
+    e.apply("set_concentration", {"id": kaervek, "spell": "Hold Person"}, "player", "pc-kaervek")
     assert effects(e, "Ilyana") == []

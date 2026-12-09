@@ -4,8 +4,8 @@ import pytest
 
 
 PARTY = [
-    {"name": "Ilyana", "kind": "pc", "ac": 14, "hp": 46, "maxHp": 52, "initiativeBonus": 2},
-    {"name": "Kaervek", "kind": "pc", "ac": 20, "hp": 68, "maxHp": 72, "initiativeBonus": 0},
+    {"name": "Ilyana", "kind": "pc", "ref": "pc-ilyana", "ac": 14, "hp": 46, "maxHp": 52, "initiativeBonus": 2},
+    {"name": "Kaervek", "kind": "pc", "ref": "pc-kaervek", "ac": 20, "hp": 68, "maxHp": 72, "initiativeBonus": 0},
 ]
 GOBLIN = {"name": "Goblin", "ref": "m-goblin", "ac": 15, "hp": 7, "maxHp": 7, "initiativeBonus": 2}
 
@@ -67,8 +67,8 @@ def test_monster_autonumbering_and_initiative_roll():
 def test_hp_delta_temp_absorbs_and_concentration_dc():
     e = started()
     ilyana = cid(e, "Ilyana")
-    e.apply("set_concentration", {"id": ilyana, "spell": "Hex"}, "player")
-    e.apply("set_temp_hp", {"id": ilyana, "value": 5}, "player")
+    e.apply("set_concentration", {"id": ilyana, "spell": "Hex"}, "player", "pc-ilyana")
+    e.apply("set_temp_hp", {"id": ilyana, "value": 5}, "player", "pc-ilyana")
     e.apply("apply_hp_delta", {"id": ilyana, "delta": -12}, "dm")
     c = e.state.combatants[0]
     assert c.temp_hp == 0
@@ -84,15 +84,15 @@ def test_hp_delta_temp_absorbs_and_concentration_dc():
 def test_heal_caps_at_max_and_no_conc_dc():
     e = started()
     ilyana = cid(e, "Ilyana")
-    e.apply("apply_hp_delta", {"id": ilyana, "delta": +99}, "player")
+    e.apply("apply_hp_delta", {"id": ilyana, "delta": +99}, "player", "pc-ilyana")
     assert e.state.combatants[0].hp == 52
     assert e.state.combatants[0].concentration_save_dc is None
 
 
 def test_turn_order_and_round_advance():
     e = started()
-    e.apply("set_initiative", {"id": cid(e, "Ilyana"), "value": 18}, "player")
-    e.apply("set_initiative", {"id": cid(e, "Kaervek"), "value": 5}, "player")
+    e.apply("set_initiative", {"id": cid(e, "Ilyana"), "value": 18}, "player", "pc-ilyana")
+    e.apply("set_initiative", {"id": cid(e, "Kaervek"), "value": 5}, "player", "pc-kaervek")
     order = [c.name for c in e.sorted_combatants()]
     assert order == ["Ilyana", "Kaervek"]
     e.apply("next_turn", {}, "dm")  # from implicit first -> Kaervek
@@ -112,6 +112,24 @@ def test_player_permissions():
         e.apply("next_turn", {}, "player")
     with pytest.raises(CombatError):
         e.apply("set_visibility", {"id": gob, "visible": False}, "player")
+
+
+def test_players_edit_only_their_own_character():
+    e = started()
+    ilyana, kaervek = cid(e, "Ilyana"), cid(e, "Kaervek")
+    e.apply("apply_hp_delta", {"id": ilyana, "delta": -6}, "player", "pc-ilyana")
+    with pytest.raises(CombatError, match="their own character"):
+        e.apply("apply_hp_delta", {"id": kaervek, "delta": -6}, "player", "pc-ilyana")
+    with pytest.raises(CombatError, match="their own character"):
+        e.apply("set_initiative", {"id": ilyana, "value": 20}, "player")
+    assert next(c for c in e.state.combatants if c.id == kaervek).hp == 68
+
+
+def test_a_pc_without_a_campaign_ref_is_dm_only():
+    e = CombatEngine()
+    e.apply("start_combat", {"combatants": [{"name": "Guest", "kind": "pc", "hp": 10, "maxHp": 10}]}, "dm")
+    with pytest.raises(CombatError):
+        e.apply("apply_hp_delta", {"id": cid(e, "Guest"), "delta": -1}, "player", None)
 
 
 def test_player_projection_hides_monster_numbers_and_hidden_rows():
@@ -139,8 +157,8 @@ def test_player_projection_hides_monster_numbers_and_hidden_rows():
 def test_effects_add_remove():
     e = started()
     ilyana = cid(e, "Ilyana")
-    e.apply("add_effect", {"id": ilyana, "effect": {"label": "Blessed", "duration": "1 min", "kind": "spell"}}, "player")
+    e.apply("add_effect", {"id": ilyana, "effect": {"label": "Blessed", "duration": "1 min", "kind": "spell"}}, "player", "pc-ilyana")
     assert e.state.combatants[0].effects[0].label == "Blessed"
     eid = e.state.combatants[0].effects[0].id
-    e.apply("remove_effect", {"id": ilyana, "effectId": eid}, "player")
+    e.apply("remove_effect", {"id": ilyana, "effectId": eid}, "player", "pc-ilyana")
     assert e.state.combatants[0].effects == []
