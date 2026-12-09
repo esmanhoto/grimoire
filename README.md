@@ -51,6 +51,9 @@ See [docs/plan.md](docs/plan.md) for the full project plan.
 
 ## Development
 
+Settings live in `.env` (see [Configuration](#configuration)); the defaults work
+without one.
+
 One command for both, with auto-reload (Vite hot reload; backend restarts on
 Python or `content/*.json` changes; campaign Markdown is always read live):
 
@@ -65,7 +68,7 @@ Frontend (bun):
 ```sh
 cd frontend
 bun install
-bun run dev        # Vite dev server on :5173, proxies /api and /ws to :8010
+bun run dev        # Vite dev server on :5173, proxies /api and /ws to GRIMOIRE_PORT (:8010)
 ```
 
 Backend (uv):
@@ -73,12 +76,33 @@ Backend (uv):
 ```sh
 cd backend
 uv sync
-uv run grimoire    # FastAPI on :8010 (GRIMOIRE_PORT to change); serves frontend/dist if built
-                   # player-only server on :8011 (GRIMOIRE_PLAYER_PORT) in the same process
+uv run grimoire    # DM server on :8010 and player-only server on :8011; reads .env
 ```
 
 Production-ish local run: `cd frontend && bun run build`, then start the backend
 and open `http://localhost:8010`.
+
+## Configuration
+
+Copy the example and adjust what you need; every setting is optional:
+
+```sh
+cp .env.example .env
+```
+
+`.env` is gitignored. Both `uv run grimoire` and `scripts/dev.sh` read it, and a
+variable already set in your shell wins over the file. Relative paths count from
+the repo root.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `GRIMOIRE_HOST` | `0.0.0.0` | DM server address |
+| `GRIMOIRE_PORT` | `8010` | DM server port (dashboard, API, DM socket) |
+| `GRIMOIRE_CAMPAIGN_DIR` | `campaign` | campaign wiki folder; seeded with a sample campaign if missing |
+| `GRIMOIRE_LISTENER_DIR` | `~/DnD Listener/sessions` | session folders that Post-Session imports digests from |
+| `GRIMOIRE_PLAYER_HOST` | `0.0.0.0` | player server address; `127.0.0.1` allows a tunnel but not the LAN |
+| `GRIMOIRE_PLAYER_PORT` | `8011` | player server port, the only one to expose |
+| `GRIMOIRE_PLAYER_URL` | LAN address | public tunnel address used in the pairing QR |
 
 ## Player phones
 
@@ -93,33 +117,39 @@ Phones talk to a separate player-only server on `:8011` that serves the player
 pages and nothing else: no dashboard, no campaign wiki, no DM controls. Paired
 devices are stored as token hashes in `<campaign>/.grimoire/player-devices.json`.
 
+The player server serves the built frontend, so run `bun run build` in
+`frontend/` first, and again after frontend changes. That holds even when you
+develop with `scripts/dev.sh`: the QR always points at the player server, not Vite.
+
+> [!WARNING]
+> Only ever expose the player port (`GRIMOIRE_PLAYER_PORT`, 8011). The DM server
+> on 8010 has no login: anyone who reaches it can read your whole campaign and
+> run the tracker.
+
 **Same Wi-Fi:** nothing to set up. The QR points at `http://<your-lan-ip>:8011`.
 
-**No shared Wi-Fi (players on mobile data):** expose the player port with
-[Tailscale Funnel](https://tailscale.com/kb/1223/funnel) (free):
+**No shared Wi-Fi (players on mobile data):** put the player port behind an HTTPS
+tunnel and set its address as `GRIMOIRE_PLAYER_URL`. Any tunnel that forwards
+HTTPS and WebSockets to port 8011 works. These steps use
+[Tailscale Funnel](https://tailscale.com/kb/1223/funnel), which is free and shows
+players no warning page:
 
 1. Install Tailscale and sign in. On macOS the CLI is
    `/Applications/Tailscale.app/Contents/MacOS/Tailscale` unless you installed the
    `tailscale` launcher from its settings.
-2. Run `tailscale funnel --bg 8011`. The first time, it opens a page to enable
-   Funnel and HTTPS for your tailnet (MagicDNS must be on). It then prints your
-   public address, e.g. `https://my-mac.tail1234.ts.net`, and keeps serving it
-   across reboots. Check with `tailscale funnel status`; stop with
-   `tailscale funnel reset`.
-3. Start Grimoire with that address so the QR uses it:
-   `export GRIMOIRE_PLAYER_URL=https://my-mac.tail1234.ts.net` (put it in your shell
-   profile).
+2. Run `tailscale funnel --bg 8011` (on Linux you may need `sudo`). The first
+   time, it prints a link to enable Funnel and HTTPS for your tailnet (MagicDNS
+   must be on). It then prints your public address, e.g.
+   `https://my-mac.tail1234.ts.net`, and keeps serving it across reboots. Check
+   with `tailscale funnel status`; stop with `tailscale funnel reset`.
+3. Put that address in `.env` and restart Grimoire:
+   `GRIMOIRE_PLAYER_URL=https://my-mac.tail1234.ts.net`. The Player View dialog
+   then says the QR works over mobile data.
 
 Pairing is tied to the address the phone scanned, so once you use Funnel, keep
 using it, even on nights with Wi-Fi. Players should keep the page as a browser
 tab or bookmark: an iPhone Home Screen icon doesn't share Safari's cookies, so
 it would not be paired.
-
-| Variable | Default | |
-| --- | --- | --- |
-| `GRIMOIRE_PLAYER_PORT` | `8011` | player-only server port |
-| `GRIMOIRE_PLAYER_HOST` | `0.0.0.0` | set `127.0.0.1` to allow only the tunnel, not the LAN |
-| `GRIMOIRE_PLAYER_URL` | LAN address | public address put in the QR code |
 
 ## Content
 
