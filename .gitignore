@@ -18,6 +18,9 @@ content/non-srd/
 # if pointed here, keep it private)
 campaign/
 
+# Local settings (copy .env.example)
+.env
+
 # OS / editor
 .DS_Store
 .idea/
