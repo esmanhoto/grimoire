@@ -107,9 +107,22 @@ def build_context(entities: list[dict[str, Any]], settings: dict[str, Any] | Non
     by_focus = sorted(entities, key=lambda e: e["name"].lower() not in focus)
     vocabulary = [e["name"] for e in entities if e["type"] == "faction"]
     vocabulary += [str(v) for v in settings.get("vocabulary") or [] if str(v) not in vocabulary]
+    for pc in pcs:
+        race = str(pc["fields"].get("race") or "").strip()
+        if race and race not in vocabulary:
+            vocabulary.append(race)
     return {
         **context,
         "players": list(players.values()),
+        "characters": [
+            {
+                "name": pc["name"],
+                "description": " ".join(
+                    str(pc["fields"].get(key) or "").strip() for key in ("race", "class") if pc["fields"].get(key)
+                ),
+            }
+            for pc in pcs
+        ],
         "npcs": [
             {
                 "name": e["name"],
