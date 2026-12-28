@@ -8,7 +8,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription,
 } from "@/components/ui/dialog";
 import {
-  Users, Zap, Map as MapIcon, Sparkles, Eye, UserPlus, Skull, Gem, Plus, X, ScrollText, Minus, Shield,
+  Users, Zap, Map as MapIcon, Sparkles, Eye, UserPlus, Skull, Gem, Plus, X, ScrollText, Minus, Shield, BookOpen,
 } from "lucide-react";
 import { useCampaignEntity, useCampaignIndex, useCampaignMutations, useParty } from "@/lib/campaign";
 import {
@@ -135,91 +135,120 @@ function SessionEditor({ session }: { session: SessionData }) {
   const save = (fields: Record<string, unknown>) => update.mutate({ id: session.id, fields });
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
-      <StepPanel index={1} title="Review Characters" icon={<Users className="w-4 h-4" />} accent="gold"
-        blurb="Refresh the arcs, hooks, and bonds each PC is chasing.">
-        <PartyStrip />
-        <DraftTextarea
-          initial={session.reviewNotes}
-          placeholder="What does each PC want right now?"
-          onCommit={(v) => save({ reviewNotes: v })}
-        />
-      </StepPanel>
-
-      <StepPanel index={2} title="Strong Start" icon={<Zap className="w-4 h-4" />} accent="ember"
-        blurb="Open with momentum. A scene that demands a decision.">
-        <DraftTextarea
-          initial={session.strongStart}
-          placeholder="The night begins with…"
-          onCommit={(v) => save({ strongStart: v })}
-          rows={5}
-        />
-        <div className="mt-3">
-          <div className="text-[10px] uppercase tracking-widest text-gold-soft mb-1">
-            Looming — shown on the dashboard plotline
-          </div>
+    <div className="space-y-4">
+      <PlaybookPicker value={session.playbook} onChange={(playbook) => save({ playbook })} />
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+        <StepPanel index={1} title="Review Characters" icon={<Users className="w-4 h-4" />} accent="gold"
+          blurb="Refresh the arcs, hooks, and bonds each PC is chasing.">
+          <PartyStrip />
           <DraftTextarea
-            initial={session.looming}
-            placeholder="What's coming if the party stalls…"
-            onCommit={(v) => save({ looming: v })}
-            rows={2}
+            initial={session.reviewNotes}
+            placeholder="What does each PC want right now?"
+            onCommit={(v) => save({ reviewNotes: v })}
           />
-        </div>
-      </StepPanel>
+        </StepPanel>
 
-      <StepPanel index={3} title="Potential Scenes" icon={<Sparkles className="w-4 h-4" />} accent="purple"
-        blurb="A handful of possibilities. Prep less; improvise more.">
-        <ItemList
-          items={session.scenes.map((s) => ({ id: s.id, text: s.text, dim: s.done }))}
-          onAdd={(t) => save({ scenes: [...session.scenes, { id: newId(), text: t, done: false }] })}
-          onRemove={(id) => save({ scenes: session.scenes.filter((s) => s.id !== id) })}
-        />
-      </StepPanel>
+        <StepPanel index={2} title="Strong Start" icon={<Zap className="w-4 h-4" />} accent="ember"
+          blurb="Open with momentum. A scene that demands a decision.">
+          <DraftTextarea
+            initial={session.strongStart}
+            placeholder="The night begins with…"
+            onCommit={(v) => save({ strongStart: v })}
+            rows={5}
+          />
+          <div className="mt-3">
+            <div className="text-[10px] uppercase tracking-widest text-gold-soft mb-1">
+              Looming — shown on the dashboard plotline
+            </div>
+            <DraftTextarea
+              initial={session.looming}
+              placeholder="What's coming if the party stalls…"
+              onCommit={(v) => save({ looming: v })}
+              rows={2}
+            />
+          </div>
+        </StepPanel>
 
-      <StepPanel index={4} title="Secrets & Clues" icon={<Eye className="w-4 h-4" />} accent="purple"
-        blurb="Reveals to sprinkle. Any can land anywhere.">
-        <ItemList
-          items={session.secrets.map((s) => ({ id: s.id, text: s.text, dim: s.revealed }))}
-          onAdd={(t) => save({ secrets: [...session.secrets, { id: newId(), text: t, revealed: false }] })}
-          onRemove={(id) => save({ secrets: session.secrets.filter((s) => s.id !== id) })}
-        />
-      </StepPanel>
+        <StepPanel index={3} title="Potential Scenes" icon={<Sparkles className="w-4 h-4" />} accent="purple"
+          blurb="A handful of possibilities. Prep less; improvise more.">
+          <ItemList
+            items={session.scenes.map((s) => ({ id: s.id, text: s.text, dim: s.done }))}
+            onAdd={(t) => save({ scenes: [...session.scenes, { id: newId(), text: t, done: false }] })}
+            onRemove={(id) => save({ scenes: session.scenes.filter((s) => s.id !== id) })}
+          />
+        </StepPanel>
 
-      <StepPanel index={5} title="Fantastic Locations" icon={<MapIcon className="w-4 h-4" />} accent="emerald"
-        blurb="Sensory anchors. What do they smell, hear, remember?">
-        <EntityNameList
-          type="location"
-          names={session.locations}
-          onChange={(names) => save({ locations: names })}
-        />
-      </StepPanel>
+        <StepPanel index={4} title="Secrets & Clues" icon={<Eye className="w-4 h-4" />} accent="purple"
+          blurb="Reveals to sprinkle. Any can land anywhere.">
+          <ItemList
+            items={session.secrets.map((s) => ({ id: s.id, text: s.text, dim: s.revealed }))}
+            onAdd={(t) => save({ secrets: [...session.secrets, { id: newId(), text: t, revealed: false }] })}
+            onRemove={(id) => save({ secrets: session.secrets.filter((s) => s.id !== id) })}
+          />
+        </StepPanel>
 
-      <StepPanel index={6} title="Important NPCs" icon={<UserPlus className="w-4 h-4" />} accent="gold"
-        blurb="Voices, wants, quirks. Give each a single verb.">
-        <EntityNameList
-          type="npc"
-          names={session.npcs}
-          onChange={(names) => save({ npcs: names })}
-        />
-      </StepPanel>
+        <StepPanel index={5} title="Fantastic Locations" icon={<MapIcon className="w-4 h-4" />} accent="emerald"
+          blurb="Sensory anchors. What do they smell, hear, remember?">
+          <EntityNameList
+            type="location"
+            names={session.locations}
+            onChange={(names) => save({ locations: names })}
+          />
+        </StepPanel>
 
-      <StepPanel index={7} title="Encounters" icon={<Skull className="w-4 h-4" />} accent="ember"
-        blurb="Named fights, ready to load — foes and allies, one click to the tracker.">
-        <EncounterList
-          encounters={session.encounters}
-          onChange={(encounters) => save({ encounters })}
-        />
-      </StepPanel>
+        <StepPanel index={6} title="Important NPCs" icon={<UserPlus className="w-4 h-4" />} accent="gold"
+          blurb="Voices, wants, quirks. Give each a single verb.">
+          <EntityNameList
+            type="npc"
+            names={session.npcs}
+            onChange={(names) => save({ npcs: names })}
+          />
+        </StepPanel>
 
-      <StepPanel index={8} title="Treasure" icon={<Gem className="w-4 h-4" />} accent="gold"
-        blurb="Bones for the hoard: coin, magic, and story hooks.">
-        <ItemList
-          items={session.treasure.map((t, i) => ({ id: String(i), text: t }))}
-          onAdd={(t) => save({ treasure: [...session.treasure, t] })}
-          onRemove={(id) => save({ treasure: session.treasure.filter((_, i) => String(i) !== id) })}
-        />
-      </StepPanel>
+        <StepPanel index={7} title="Encounters" icon={<Skull className="w-4 h-4" />} accent="ember"
+          blurb="Named fights, ready to load — foes and allies, one click to the tracker.">
+          <EncounterList
+            encounters={session.encounters}
+            onChange={(encounters) => save({ encounters })}
+          />
+        </StepPanel>
+
+        <StepPanel index={8} title="Treasure" icon={<Gem className="w-4 h-4" />} accent="gold"
+          blurb="Bones for the hoard: coin, magic, and story hooks.">
+          <ItemList
+            items={session.treasure.map((t, i) => ({ id: String(i), text: t }))}
+            onAdd={(t) => save({ treasure: [...session.treasure, t] })}
+            onRemove={(id) => save({ treasure: session.treasure.filter((_, i) => String(i) !== id) })}
+          />
+        </StepPanel>
+      </div>
     </div>
+  );
+}
+
+function PlaybookPicker({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const notes = useCampaignIndex()
+    .filter((e) => e.type === "lore")
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b));
+  if (value && !notes.some((n) => n.toLowerCase() === value.toLowerCase())) notes.unshift(value);
+  return (
+    <label className="flex flex-wrap items-center gap-3 text-sm">
+      <span className="flex items-center gap-2 text-[10px] uppercase tracking-[0.25em] text-gold-soft">
+        <BookOpen className="w-3.5 h-3.5" /> Table playbook
+      </span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="bg-black/30 text-sm border border-border/60 rounded-md px-3 py-1.5 hover:border-primary/40 cursor-pointer max-w-72"
+      >
+        <option value="">None</option>
+        {notes.map((n) => (
+          <option key={n} value={n}>{n}</option>
+        ))}
+      </select>
+      <span className="text-xs text-muted-foreground italic">A lore note shown on the Dashboard, one tab per section.</span>
+    </label>
   );
 }
 

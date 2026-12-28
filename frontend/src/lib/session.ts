@@ -25,6 +25,7 @@ export type SessionData = {
   strongStart: string;
   looming: string; // "what's coming" — feeds the dashboard plotline
   reviewNotes: string;
+  playbook: string; // name of the note the Dashboard shows as the table playbook
   scenes: SceneItem[];
   secrets: SecretItem[];
   npcs: string[];
@@ -50,6 +51,7 @@ export function parseSession(e: {
     strongStart: String(f.strongStart ?? ""),
     looming: String(f.looming ?? ""),
     reviewNotes: String(f.reviewNotes ?? ""),
+    playbook: String(f.playbook ?? ""),
     scenes: (f.scenes as SceneItem[]) ?? [],
     secrets: (f.secrets as SecretItem[]) ?? [],
     npcs: (f.npcs as string[]) ?? [],
