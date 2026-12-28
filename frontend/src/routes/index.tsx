@@ -185,7 +185,7 @@ function ActiveSessionPanel({ onOpen }: { onOpen: (id: string) => void }) {
           </div>
         )}
         <ListBlock icon={<Users className="w-3.5 h-3.5" />} label="NPCs on stage">
-          {session.npcs.map((n) => (
+          {[...session.npcs].sort((a, b) => a.localeCompare(b)).map((n) => (
             <ItemRow key={n} title={n} onClick={() => openEntity(n, "npc")} />
           ))}
         </ListBlock>
@@ -492,7 +492,8 @@ function SessionNpcsPanel({ onOpen }: { onOpen: (id: string) => void }) {
   const index = useCampaignIndex();
   const npcs = (session?.npcs ?? [])
     .map((name) => index.find((e) => e.type === "npc" && e.name.toLowerCase() === name.toLowerCase()))
-    .filter((e): e is NonNullable<typeof e> => !!e);
+    .filter((e): e is NonNullable<typeof e> => !!e)
+    .sort((a, b) => a.name.localeCompare(b.name));
   return (
     <Panel title="Session NPCs" icon={<Users className="w-4 h-4" />}>
       {npcs.length === 0 ? (

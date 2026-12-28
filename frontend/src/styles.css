@@ -282,6 +282,22 @@ html {
   margin: 0.4em 0 0.6em 1.2em;
   list-style: disc;
 }
+.srd-body ol {
+  list-style: decimal;
+}
+.srd-body a[href] {
+  color: var(--gold-soft);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.srd-body a[href]:hover {
+  color: var(--gold);
+}
+.srd-body blockquote {
+  border-left: 2px solid color-mix(in oklab, var(--purple-arcane) 60%, transparent);
+  padding-left: 0.75em;
+  margin: 0.6em 0;
+}
 
 /* Campaign wiki links inside rendered markdown */
 .wikilink {
