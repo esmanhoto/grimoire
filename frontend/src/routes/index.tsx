@@ -18,6 +18,7 @@ import { Link } from "@tanstack/react-router";
 import { useContentEntry, useContentIndex, type MonsterEntry } from "@/lib/content";
 import { MonsterDetail } from "@/components/grimoire/ContentDetail";
 import { PcStatBlock } from "@/components/grimoire/PcStatBlock";
+import { PlaybookPanel } from "@/components/grimoire/PlaybookPanel";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -63,7 +64,21 @@ function Dashboard() {
 
       <PartyPanel />
 
-      {mode === "exploration" ? (
+      {mode === "exploration" && session?.playbook ? (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <PlaybookPanel
+            name={session.playbook}
+            onOpen={setOpenId}
+            className="lg:col-span-2 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)]"
+          />
+          <div className="space-y-6">
+            <ActiveSessionPanel onOpen={setOpenId} />
+            <SecretsPanel />
+            <QuickNotesPanel />
+            <PlotlinePanel onOpen={setOpenId} />
+          </div>
+        </div>
+      ) : mode === "exploration" ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <ActiveSessionPanel onOpen={setOpenId} />
           <SecretsPanel />
