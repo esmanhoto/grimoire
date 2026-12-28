@@ -30,12 +30,15 @@ type Digest = {
   model?: string;
   events?: { who?: string; what: string }[];
   loot?: { item: string; recipient?: string }[];
-  npcs?: { name: string }[];
-  locations?: { name: string }[];
+  npcs?: { name: string; heardAs?: string[] }[];
+  locations?: { name: string; heardAs?: string[] }[];
   plotThreads?: { title: string; status: string }[];
-  quotes?: { speaker: string; quote: string }[];
+  quotes?: DigestQuote[];
+  otherQuotes?: DigestQuote[];
   discarded?: string[];
 };
+
+type DigestQuote = { speaker: string; quote: string };
 
 type ListenerSession = {
   folder: string;
@@ -65,6 +68,8 @@ function PostSession() {
   const [fileName, setFileName] = useState("");
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [accepted, setAccepted] = useState<Set<string>>(new Set());
+  const [pickedQuotes, setPickedQuotes] = useState<Set<number>>(new Set());
+  const previewRequest = useRef(0);
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
 
@@ -77,6 +82,35 @@ function PostSession() {
     },
   });
 
+  /** The recap carries only the ticked quotes, so the preview is rebuilt from them. */
+  const preview = async (parsed: Digest, picked: Set<number>) => {
+    const quotes = candidateQuotes(parsed).filter((_, i) => picked.has(i));
+    const r = await fetch("/api/import/digest/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ digest: { ...parsed, quotes, otherQuotes: [] } }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? r.statusText);
+    return ((await r.json()) as { proposals: Proposal[] }).proposals;
+  };
+
+  const toggleQuote = async (index: number) => {
+    if (!digest) return;
+    const next = new Set(pickedQuotes);
+    if (next.has(index)) next.delete(index);
+    else next.add(index);
+    setPickedQuotes(next);
+    const request = ++previewRequest.current;
+    try {
+      const refreshed = await preview(digest, next);
+      if (request !== previewRequest.current) return;
+      setProposals(refreshed);
+      setAccepted((prev) => new Set(refreshed.filter((p) => prev.has(p.key)).map((p) => p.key)));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not update the recap");
+    }
+  };
+
   const loadDigest = async (parsed: Digest, label: string) => {
     try {
       if (!parsed.summary && !parsed.npcs && !parsed.plotThreads) {
@@ -86,13 +120,10 @@ function PostSession() {
       setFileName(label);
       setApplied(false);
       setBusy(true);
-      const r = await fetch("/api/import/digest/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ digest: parsed }),
-      });
-      if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? r.statusText);
-      const { proposals } = (await r.json()) as { proposals: Proposal[] };
+      const picked = new Set((parsed.quotes ?? []).map((_, i) => i));
+      setPickedQuotes(picked);
+      previewRequest.current++;
+      const proposals = await preview(parsed, picked);
       setProposals(proposals);
       setAccepted(new Set(proposals.map((p) => p.key)));
     } catch (e) {
@@ -242,19 +273,13 @@ function PostSession() {
 
           {digest && (
             <div className="mt-4 space-y-3 text-sm">
-              {digest.summary && <p>{digest.summary}</p>}
-              <div className="flex flex-wrap gap-1.5">
-                <CountBadge icon={<Users className="w-3 h-3" />} label="NPCs" count={digest.npcs?.length} />
-                <CountBadge icon={<MapPin className="w-3 h-3" />} label="Locations" count={digest.locations?.length} />
-                <CountBadge icon={<Sparkles className="w-3 h-3" />} label="Threads" count={digest.plotThreads?.length} />
-                <CountBadge icon={<Gem className="w-3 h-3" />} label="Loot" count={digest.loot?.length} />
-                <CountBadge icon={<Quote className="w-3 h-3" />} label="Quotes" count={digest.quotes?.length} />
-              </div>
-              {digest.recap && (
-                <blockquote className="ornate-frame bg-black/20 p-3 italic text-muted-foreground">
-                  {digest.recap}
-                </blockquote>
-              )}
+              <DigestContents
+                key={fileName}
+                digest={digest}
+                pickedQuotes={pickedQuotes}
+                onToggleQuote={(i) => void toggleQuote(i)}
+                quotesLocked={applied}
+              />
               {!!digest.discarded?.length && (
                 <div className="flex items-start gap-2 text-xs text-muted-foreground">
                   <ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-gold-soft" />
@@ -337,10 +362,128 @@ function PostSession() {
   );
 }
 
-function CountBadge({ icon, label, count }: { icon: React.ReactNode; label: string; count?: number }) {
+function candidateQuotes(digest: Digest): DigestQuote[] {
+  return [...(digest.quotes ?? []), ...(digest.otherQuotes ?? [])];
+}
+
+function DigestContents({
+  digest,
+  pickedQuotes,
+  onToggleQuote,
+  quotesLocked,
+}: {
+  digest: Digest;
+  pickedQuotes: Set<number>;
+  onToggleQuote: (index: number) => void;
+  quotesLocked: boolean;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const quotes = candidateQuotes(digest);
+  const heard = (names?: string[]) => (names?.length ? ` (heard as ${names.join(", ")})` : "");
+  const sections = [
+    {
+      label: "Events",
+      icon: <ScrollText className="w-3 h-3" />,
+      items: (digest.events ?? []).map((e) => (e.who ? `${e.who}: ` : "") + e.what),
+    },
+    {
+      label: "NPCs",
+      icon: <Users className="w-3 h-3" />,
+      items: (digest.npcs ?? []).map((n) => n.name + heard(n.heardAs)),
+    },
+    {
+      label: "Locations",
+      icon: <MapPin className="w-3 h-3" />,
+      items: (digest.locations ?? []).map((l) => l.name + heard(l.heardAs)),
+    },
+    {
+      label: "Threads",
+      icon: <Sparkles className="w-3 h-3" />,
+      items: (digest.plotThreads ?? []).map((t) => `[${t.status}] ${t.title}`),
+    },
+    {
+      label: "Loot",
+      icon: <Gem className="w-3 h-3" />,
+      items: (digest.loot ?? []).map((l) => l.item + (l.recipient ? ` → ${l.recipient}` : "")),
+    },
+    {
+      label: "Quotes",
+      icon: <Quote className="w-3 h-3" />,
+      items: quotes.map((q) => `“${q.quote}” — ${q.speaker}`),
+    },
+  ];
+  const shown = sections.find((section) => section.label === open);
   return (
-    <Badge variant="outline" className="gap-1 border-primary/30 text-muted-foreground">
-      {icon} {count ?? 0} {label}
-    </Badge>
+    <>
+      {digest.summary && (
+        <div className="space-y-2">
+          <SectionLabel>Summary · for your notes</SectionLabel>
+          {digest.summary.split(/\n\s*\n/).map((paragraph, i) => (
+            <p key={i}>{paragraph}</p>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        {sections.map((section) => (
+          <button
+            key={section.label}
+            type="button"
+            disabled={!section.items.length}
+            onClick={() => setOpen(open === section.label ? null : section.label)}
+          >
+            <Badge
+              variant="outline"
+              className={
+                "gap-1 text-muted-foreground transition " +
+                (open === section.label ? "border-primary/70 text-gold" : "border-primary/30") +
+                (section.items.length ? " cursor-pointer hover:border-primary/60" : "")
+              }
+            >
+              {section.icon}{" "}
+              {section.label === "Quotes" && quotes.length
+                ? `${pickedQuotes.size} of ${quotes.length}`
+                : section.items.length}{" "}
+              {section.label}
+            </Badge>
+          </button>
+        ))}
+      </div>
+      {shown?.label === "Quotes" ? (
+        <div className="ornate-frame bg-black/20 p-3 space-y-2 text-xs max-h-72 overflow-y-auto">
+          <div className="text-muted-foreground">
+            Ticked quotes go into the recap. The listener suggested the first {digest.quotes?.length ?? 0}.
+          </div>
+          {quotes.map((q, i) => (
+            <label key={i} className="flex items-start gap-2 cursor-pointer">
+              <Checkbox
+                checked={pickedQuotes.has(i)}
+                disabled={quotesLocked}
+                onCheckedChange={() => onToggleQuote(i)}
+                className="mt-0.5"
+              />
+              <span>
+                “{q.quote}” <span className="text-muted-foreground">— {q.speaker}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      ) : shown && (
+        <ul className="ornate-frame bg-black/20 p-3 space-y-1 text-xs max-h-72 overflow-y-auto">
+          {shown.items.map((item, i) => (
+            <li key={i}>{item}</li>
+          ))}
+        </ul>
+      )}
+      {digest.recap && (
+        <div className="space-y-2">
+          <SectionLabel>Previously on… · read aloud next session</SectionLabel>
+          <blockquote className="ornate-frame bg-black/20 p-3 italic text-muted-foreground">{digest.recap}</blockquote>
+        </div>
+      )}
+    </>
   );
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return <div className="text-[10px] uppercase tracking-[0.2em] text-gold-soft">{children}</div>;
 }
