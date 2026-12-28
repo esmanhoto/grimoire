@@ -31,7 +31,7 @@ DIGEST = {
 @pytest.fixture()
 def store(tmp_path: Path) -> CampaignStore:
     s = CampaignStore(tmp_path / "campaign")
-    s.create("pc", "Kaelen", {"player": "Chrystian", "inventory": ["Dagger"]}, "")
+    s.create("pc", "Kaelen", {"player": "Chrystian", "inventory": ["Dagger"], "race": "Tiefling", "class": "Rogue"}, "")
     s.create("pc", "Mirelle", {"player": "Henna"}, "")
     s.create("npc", "Old Marta", {"role": "Scavenger"}, "Waits in the chapel.")
     s.create("location", "Ashen Ward", {"region": "Drakenheim"}, "")
@@ -51,7 +51,8 @@ def test_build_context(store: CampaignStore) -> None:
     assert {i["name"] for i in ctx["items"]} == {"Dagger", "Rope of Climbing"}
     # closed quests are excluded from open threads
     assert [t["title"] for t in ctx["openThreads"]] == ["The Queen's Men"]
-    assert ctx["vocabulary"] == ["Queen's Men"]
+    assert ctx["vocabulary"] == ["Queen's Men", "Tiefling"]
+    assert {c["name"]: c["description"] for c in ctx["characters"]} == {"Kaelen": "Tiefling Rogue", "Mirelle": ""}
     assert "session" not in ctx
 
 
@@ -64,7 +65,7 @@ def test_build_context_carries_aliases_and_settings(store: CampaignStore) -> Non
     players = {p["name"]: p["aliases"] for p in ctx["players"]}
     assert players == {"Chrystian": ["Christian"], "Henna": []}
     assert ctx["npcs"][0]["aliases"] == ["Marta", "the scavenger"]
-    assert ctx["vocabulary"] == ["Queen's Men", "delerium"]
+    assert ctx["vocabulary"] == ["Queen's Men", "delerium", "Tiefling"]
 
 
 def test_build_context_lists_armed_session_entities_first(store: CampaignStore) -> None:
@@ -184,13 +185,19 @@ def test_digest_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_recap_is_named_and_dated_after_the_played_session(store: CampaignStore) -> None:
     store.update("session-session-12", fields={"notes": [{"time": "21:05", "text": "The bell rang twice."}]})
-    digest = {**DIGEST, "session": "Session 12", "playedOn": "2026-11-06"}
+    digest = {
+        **DIGEST,
+        "session": "Session 12",
+        "playedOn": "2026-11-06",
+        "otherQuotes": [{"speaker": "Kaelen", "quote": "A line nobody ticked."}],
+    }
 
     proposals = propose(digest, store)
     recap = proposals[0]
     assert recap["name"] == "Session 12"
     assert recap["fields"] == {"date": "2026-11-06", "session": 12}
     assert "## DM notes\n- 21:05 The bell rang twice." in recap["body"]
+    assert "Best ending." in recap["body"] and "A line nobody ticked." not in recap["body"]
     marta = next(p for p in proposals if p["name"] == "Old Marta")
     assert marta["summary"] == "Append session 2026-11-06 note"
 
