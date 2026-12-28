@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useRouter } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +27,7 @@ export function EntitySheet({
   onEditPc: (entity: CampaignEntity) => void;
 }) {
   const entity = useCampaignEntity(id);
+  const router = useRouter();
   const { update, remove } = useCampaignMutations();
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState("");
@@ -73,7 +75,13 @@ export function EntitySheet({
   const bodyClick = (e: React.MouseEvent) => {
     const target = (e.target as HTMLElement).closest("[data-entity]");
     const targetId = target?.getAttribute("data-entity");
-    if (targetId) onNavigate(targetId);
+    if (targetId) return onNavigate(targetId);
+    const href = (e.target as HTMLElement).closest("a[href^='/']")?.getAttribute("href");
+    if (href) {
+      e.preventDefault();
+      onClose();
+      router.history.push(href);
+    }
   };
 
   const structuredFields = entity

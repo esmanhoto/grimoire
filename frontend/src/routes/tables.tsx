@@ -14,6 +14,9 @@ import {
 
 export const Route = createFileRoute("/tables")({
   head: () => ({ meta: [{ title: "Tables — Grimoire" }] }),
+  validateSearch: (s: Record<string, unknown>) => ({
+    table: typeof s.table === "string" ? s.table : undefined,
+  }),
   component: TablesPage,
 });
 
@@ -68,7 +71,9 @@ function TablesPage() {
     for (const g of generators) by.set(g.group, [...(by.get(g.group) ?? []), g]);
     return [...by.entries()];
   }, [generators]);
+  const { table: linked } = Route.useSearch();
   const [selected, setSelected] = useState<string>(() => {
+    if (linked) return linked;
     try {
       return localStorage.getItem("grimoire.tables.selected") ?? "";
     } catch {
@@ -77,6 +82,9 @@ function TablesPage() {
   });
   const [history, setHistory] = useState<Roll[]>([]);
 
+  useEffect(() => {
+    if (linked) setSelected(linked);
+  }, [linked]);
   useEffect(() => {
     if (tables.length && !selected) setSelected(tables[0].id);
   }, [tables, selected]);
